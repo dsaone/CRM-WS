@@ -338,7 +338,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       await guardarMutaciones([
         ...(salida?.mutaciones ?? []),
         { t: "mensaje", leadId, mensaje: { id: wamid || `${lote.loteId}-r`, de: "agente", texto, ts, ...(wamid ? { entrega: "enviado" as const } : {}) } },
-        ...(fallo ? [{ t: "actividad", leadId, id: `fallo-${leadId}-${ts}`, texto: `No se ha podido contestar: ${fallo.titulo}`, ts } satisfies Mutacion] : []),
+        ...(fallo ? [{ t: "actividad", leadId, id: `fallo-modelo-${leadId}-${ts}`, texto: `El asistente envió una respuesta de respaldo. ${fallo.titulo}`, ts } satisfies Mutacion] : []),
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });

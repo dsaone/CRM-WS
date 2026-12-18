@@ -183,6 +183,8 @@ export interface Bd {
   configuracion?: import("./configuracion").ConfiguracionPublica;
   /** Leads a los que el asistente está contestando ahora mismo. */
   escribiendo?: string[];
+  /** Solo en las respuestas autenticadas del panel. */
+  cola?: import("./api-tipos").EstadoCola;
 }
 
 export type Mutacion =

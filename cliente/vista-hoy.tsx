@@ -11,6 +11,7 @@ import { formas } from "@/lib/vocabulario";
 import { colorMotivo } from "./avisos";
 import { abrirCierre } from "./cierre";
 import { confirmar } from "./confirmaciones";
+import { ColaAsistente } from "./cola-asistente";
 import { cambiarTarea } from "./datos";
 import { Cronometro } from "./llegada";
 import { abrirCliente, irA } from "./navegacion";
@@ -395,14 +396,16 @@ export function VistaHoy(props: {
   bd: Bd;
   ahora: Date;
   filas: FilaTeToca[];
+  conectado: boolean;
   llegadas: { porLead: Record<string, EstadoLlegada>; provisionales: EstadoLlegada[] };
   refrescar: () => Promise<void>;
 }) {
-  const { bd, ahora, filas, llegadas, refrescar } = props;
+  const { bd, ahora, filas, conectado, llegadas, refrescar } = props;
   const vacio = Object.keys(bd.leads).length === 0;
   return (
     <div className="flex w-full flex-col gap-7">
       <PasosPendientes />
+      <ColaAsistente bd={bd} ahora={ahora} conectado={conectado} />
       {vacio ? (
         <CrmVacio />
       ) : (

@@ -2,6 +2,8 @@ import { leerModoPrueba } from "./modo-prueba";
 import { randomUUID } from "node:crypto";
 import { borrarPendientesDe, guardarPendiente, leerPendientes, registrarMensaje, retirarPendientes } from "./bd";
 import { logError } from "./log";
+import { avisarCambio } from "./eventos";
+import type { ChatEnCola, EstadoCola } from "./api-tipos";
 import type { Entrante, Lote } from "./tipos";
 
 // Junta los mensajes seguidos de un número y cancela lo que se estaba contestando si entra otro.
@@ -28,6 +30,7 @@ interface Hilo {
   temporizador?: ReturnType<typeof setTimeout>;
   ejecucion?: Ejecucion;
   procesadorRecuperado?: Procesador;
+  reintento?: boolean;
 }
 
 export class Buzon {
@@ -35,7 +38,7 @@ export class Buzon {
   // Map conserva el turno original si el mismo cliente añade otro mensaje.
   // Solo se retira una entrada al empezar su atención o borrar la conversación.
   private pendientes = new Map<string, Procesador>();
-  private ocupado = false;
+  private activo: { lote: Lote; ejecucion: Ejecucion; desde: number } | null = null;
   /** Los mensajes entran de uno en uno: mientras se apunta uno en la base de datos, el siguiente espera. */
   entrada: Promise<unknown> = Promise.resolve();
   /** Cambia con cada reinicio: lo que estaba entrando en ese momento ya no cuenta. */
@@ -43,6 +46,29 @@ export class Buzon {
 
   private recuperado = false;
   private procesadorRecuperado?: Procesador;
+
+  estado(): EstadoCola {
+    const actual = this.activo;
+    const activo = actual && !actual.ejecucion.controlador.signal.aborted &&
+      this.hilos.get(actual.lote.telefono)?.ejecucion === actual.ejecucion
+      ? this.chatEnCola(actual.lote.telefono, actual.lote.mensajes, actual.desde)
+      : null;
+    const pendientes: EstadoCola["pendientes"] = [];
+    for (const telefono of this.pendientes.keys()) {
+      const hilo = this.hilos.get(telefono);
+      if (!hilo?.acumulado.length) continue;
+      const primero = hilo.acumulado[0];
+      pendientes.push({
+        ...this.chatEnCola(telefono, hilo.acumulado, primero.recibidoEn ?? primero.ts),
+        fase: hilo.temporizador === undefined ? "listo" : hilo.reintento ? "reintento" : "agrupando",
+      });
+    }
+    return { activo, pendientes };
+  }
+
+  private chatEnCola(telefono: string, mensajes: Entrante[], desde: number): ChatEnCola {
+    return { telefono, nombre: mensajes.at(-1)?.nombrePerfil ?? "", desde, mensajes: mensajes.length };
+  }
 
   private enOrden<T>(operacion: () => Promise<T>): Promise<T> {
     const turno = this.entrada.then(operacion);
@@ -63,6 +89,7 @@ export class Buzon {
     for (const { mensaje, listoEn } of pendientes) this.encolar(mensaje, procesar, listoEn, true);
     this.recuperado = true;
     this.atenderSiguiente();
+    avisarCambio("cola");
   }
 
   /** Devuelve false si es un duplicado o un reintento antiguo de Meta. */
@@ -90,6 +117,7 @@ export class Buzon {
     const hilo = this.hilos.get(telefono) ?? { acumulado: [] };
     this.hilos.set(telefono, hilo);
     hilo.acumulado.push(mensaje);
+    hilo.reintento = false;
     if (recuperado) hilo.procesadorRecuperado = procesar;
 
     // Si aún no se ha contestado, se cancela y se rehace con todos los mensajes juntos.
@@ -103,6 +131,7 @@ export class Buzon {
     } else {
       this.programar(hilo, espera);
     }
+    avisarCambio("cola");
   }
 
   private programar(hilo: Hilo, espera: number): void {
@@ -110,12 +139,13 @@ export class Buzon {
     hilo.temporizador = setTimeout(() => {
       hilo.temporizador = undefined;
       this.atenderSiguiente();
+      avisarCambio("cola");
     }, espera);
   }
 
   /** Un turno por chat listo. Quien todavía escribe conserva su sitio sin bloquear al resto. */
   private atenderSiguiente(): void {
-    if (this.ocupado) return;
+    if (this.activo) return;
     for (const [telefono, procesar] of this.pendientes) {
       const hilo = this.hilos.get(telefono);
       if (!hilo || hilo.temporizador !== undefined) continue;
@@ -123,7 +153,8 @@ export class Buzon {
       const lote: Lote = { loteId: randomUUID(), telefono, mensajes: [...hilo.acumulado] };
       const ejecucion: Ejecucion = { controlador: new AbortController(), enviando: false };
       hilo.ejecucion = ejecucion;
-      this.ocupado = true;
+      this.activo = { lote, ejecucion, desde: Date.now() };
+      avisarCambio("cola");
       void this.ejecutar(lote, ejecucion, hilo, procesar);
       return;
     }
@@ -136,12 +167,14 @@ export class Buzon {
       logError("al procesar un lote", error);
       if (!ejecucion.enviando && !ejecucion.controlador.signal.aborted && this.hilos.get(lote.telefono) === hilo) {
         this.pendientes.set(lote.telefono, procesar);
+        hilo.reintento = true;
         this.programar(hilo, REINTENTO_MS);
       }
     } finally {
       if (this.hilos.get(lote.telefono) === hilo && !hilo.acumulado.length) this.hilos.delete(lote.telefono);
-      this.ocupado = false;
+      this.activo = null;
       this.atenderSiguiente();
+      avisarCambio("cola");
     }
   }
 
@@ -162,6 +195,7 @@ export class Buzon {
       const contestados = new Set(ids);
       hilo.acumulado = hilo.acumulado.filter((m) => !contestados.has(m.wamid));
       if (!hilo.acumulado.length) this.pendientes.delete(lote.telefono);
+      avisarCambio("cola");
     }
     return !ejecucion.controlador.signal.aborted;
   }
@@ -179,6 +213,7 @@ export class Buzon {
     hilo.temporizador = undefined;
     this.pendientes.set(telefono, hilo.procesadorRecuperado ?? procesar);
     this.atenderSiguiente();
+    avisarCambio("cola");
   }
 
   /**
@@ -203,6 +238,7 @@ export class Buzon {
     if (hilo.ejecucion && !hilo.ejecucion.enviando) hilo.ejecucion.controlador.abort();
     this.pendientes.delete(telefono);
     this.hilos.delete(telefono);
+    avisarCambio("cola");
   }
 
   reiniciar(trabajo?: () => Promise<void>): Promise<void> {
@@ -221,6 +257,7 @@ export class Buzon {
     }
     this.pendientes.clear();
     this.hilos.clear();
+    avisarCambio("cola");
   }
 }
 

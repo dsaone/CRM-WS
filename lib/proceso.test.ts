@@ -321,23 +321,23 @@ describe("procesarLote", () => {
     expect(enviarTexto).toHaveBeenCalledTimes(2);
   });
 
-  it("si Claude falla: disculpa, historial «No se ha podido contestar» y llegada-fallida en un lead nuevo", async () => {
+  it("si Claude falla: disculpa, historial de respuesta de respaldo y llegada-fallida en un lead nuevo", async () => {
     vi.mocked(ejecutarAgente).mockRejectedValue(Object.assign(new Error("Overloaded"), { statusCode: 529 }));
     await procesar(lote("Hola", { recibidoEn: Date.now() }));
     expect(enviados()).toEqual([`${PRESENTACION} Perdona, se me ha cortado. ¿Me lo repites?`]);
-    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "No se ha podido contestar: Claude está saturado ahora mismo" }));
+    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "El asistente envió una respuesta de respaldo. Claude está saturado ahora mismo" }));
     expect(eventos.avisarLlegadaFallida).toHaveBeenCalledWith({ leadId: LEAD_ID, nombre: "Laura", codigo: "claude.ocupado", texto: "Claude está saturado ahora mismo" });
 
     // La causa del AI SDK también cuenta; descartada dos veces, sin estado: «Algo ha fallado». Ya no es nuevo: sin llegada-fallida.
     vi.mocked(eventos.avisarLlegadaFallida).mockClear();
     vi.mocked(ejecutarAgente).mockRejectedValue(new Error("respuesta descartada: hora inventada"));
     await procesar(lote("¿Hola?"));
-    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "No se ha podido contestar: Algo ha fallado" }));
+    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "El asistente envió una respuesta de respaldo. Algo ha fallado" }));
     expect(eventos.avisarLlegadaFallida).not.toHaveBeenCalled();
 
     vi.mocked(ejecutarAgente).mockRejectedValue(new Error("envoltorio", { cause: { statusCode: 401, message: "invalid x-api-key" } }));
     await procesar(lote("¿Sigues?"));
-    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "No se ha podido contestar: Esa clave no es válida" }));
+    expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "El asistente envió una respuesta de respaldo. Esa clave no es válida" }));
   });
 
   it("si Meta falla al enviar: historial y nada más", async () => {

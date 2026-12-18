@@ -16,7 +16,17 @@ import type { Entorno } from "./presets";
 import type { EstadoLead, Hueco, Lead, Mutacion, Reserva } from "./tipos";
 
 // Event payloads live here (pure, importable from the browser); lib/eventos.ts imports them.
-export type TipoCambio = "leads" | "configuracion" | "escribiendo" | "sistema";
+export type TipoCambio = "leads" | "configuracion" | "escribiendo" | "sistema" | "cola";
+export interface ChatEnCola {
+  telefono: string;
+  nombre: string;
+  desde: number;
+  mensajes: number;
+}
+export interface EstadoCola {
+  activo: ChatEnCola | null;
+  pendientes: (ChatEnCola & { fase: "agrupando" | "listo" | "reintento" })[];
+}
 export interface Cambio { tipo: TipoCambio; rev: number }
 export interface Llegada { leadId: string /* idDeLead: se conoce antes de llamar a Meta */; nombre: string /* nombre de pila */; canal: "formulario" | "whatsapp" | "manual"; inicio: number /* ms, reloj del servidor */ }
 export interface LlegadaFallida { leadId: string; nombre: string; codigo: CodigoError; texto: string /* título de errores.ts */ }

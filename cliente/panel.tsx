@@ -560,7 +560,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         <div className="px-4 py-6 sm:px-6">
           <div className={`flex flex-col gap-5 ${columna}`}>
             {mostrarPrimero && <PrimerCliente contestar={contestarPrimero} cliente={cfg.vocabulario.cliente} />}
-            {lista && vista === "hoy" && <VistaHoy bd={bd} ahora={momento} filas={filas} llegadas={llegadas} refrescar={refrescar} />}
+            {lista && vista === "hoy" && <VistaHoy bd={bd} ahora={momento} filas={filas} conectado={conectado} llegadas={llegadas} refrescar={refrescar} />}
             {vistaDeLeads}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}

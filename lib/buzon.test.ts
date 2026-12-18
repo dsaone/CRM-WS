@@ -40,6 +40,37 @@ beforeEach(async () => {
   procesados.length = 0;
 });
 
+it("distingue el chat activo, los turnos agrupándose y los pendientes de reintento", async () => {
+  let liberar = () => {};
+  const bloqueado = new Promise<void>(r => { liberar = r; });
+  const atender = async (l: Lote, e: Ejecucion) => {
+    if (l.telefono === "A") {
+      await bloqueado;
+      await buzon.empezarEnvio(e, l);
+    } else {
+      throw new Error("Se reintentará");
+    }
+  };
+
+  await buzon.recibir(mensaje("A1", "A"), atender);
+  await vi.advanceTimersByTimeAsync(1500);
+  await buzon.recibir({ ...mensaje("B1", "B"), nombrePerfil: "Bea" }, atender);
+  await buzon.recibir({ ...mensaje("B2", "B"), nombrePerfil: "Bea" }, atender);
+  expect(buzon.estado()).toMatchObject({
+    activo: { telefono: "A", mensajes: 1 },
+    pendientes: [{ telefono: "B", nombre: "Bea", mensajes: 2, fase: "agrupando" }],
+  });
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(buzon.estado().pendientes[0].fase).toBe("listo");
+  liberar();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(buzon.estado()).toMatchObject({
+    activo: null, pendientes: [{ telefono: "B", mensajes: 2, fase: "reintento" }],
+  });
+  await buzon.olvidar("B");
+  expect(buzon.estado()).toEqual({ activo: null, pendientes: [] });
+});
+
 describe("agrupar mensajes", () => {
   it("WAHA espera cuatro segundos tras el último fragmento y forma una sola respuesta", async () => {
     for (const parte of ["Hola", "¿Cómo estás?", "Quiero una cita"]) {

@@ -78,7 +78,7 @@ function repartir(e: EventoPanel): void {
   }
 }
 
-const TIPOS_CAMBIO: readonly TipoCambio[] = ["leads", "configuracion", "escribiendo", "sistema"];
+const TIPOS_CAMBIO: readonly TipoCambio[] = ["leads", "configuracion", "escribiendo", "sistema", "cola"];
 const CANALES: readonly Llegada["canal"][] = ["formulario", "whatsapp", "manual"];
 
 function leer(datos: string): Record<string, unknown> | null {

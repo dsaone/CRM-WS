@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
+import { buzon } from "@/lib/buzon";
 import { Panel } from "@/cliente/panel";
 import { configuracionParaPintar, leerBdConConfiguracion } from "@/lib/configuracion-servidor";
 
@@ -15,5 +16,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PaginaPanel() {
   await connection();
-  return <Panel inicial={await leerBdConConfiguracion()} />;
+  const bd = await leerBdConConfiguracion();
+  return <Panel inicial={{ ...bd, cola: buzon.estado() }} />;
 }
