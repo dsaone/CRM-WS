@@ -143,7 +143,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
   };
 
   const respuestas = resultados.filter((r) => r.texto !== null).length;
-  const coste = resultados.reduce((total, r) => total + r.costeUsd, 0);
+  const coste = resultados.reduce((total, r) => total + (r.costeUsd ?? 0), 0);
   const ultimoModelo = resultados.at(-1)?.modelo ?? "";
 
   return (
@@ -265,7 +265,7 @@ export function ChatDePrueba(p: { origen?: "formulario" | "whatsapp"; alContesta
       <div className="flex min-h-11 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-linea px-4 py-2.5">
         <p className="text-[12px] leading-4 text-secundario tabular-nums">
           {resultados.length > 0
-            ? `Esta prueba: ${respuestas} ${respuestas === 1 ? "respuesta" : "respuestas"} · ${COSTE.format(coste)} $ · ${NOMBRES_MODELO[ultimoModelo] ?? ultimoModelo}`
+            ? `Esta prueba: ${respuestas} ${respuestas === 1 ? "respuesta" : "respuestas"} · ${resultados.some(r => r.costeUsd == null) ? "Coste según proveedor" : COSTE.format(coste) + " $"} · ${NOMBRES_MODELO[ultimoModelo] ?? ultimoModelo}`
             : ""}
         </p>
         <button type="button" onClick={() => empezar(origen)} className={`${ESTILOS_TOQUE.botonTexto} text-[13px] leading-[18px]`}>

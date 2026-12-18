@@ -5,6 +5,11 @@ RUN npm install -g pnpm@11.9.0
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY . .
+# Verificar los permisos Unix con un usuario sin privilegios y PGlite en memoria.
+RUN mkdir -p node_modules/.vite-temp node_modules/.vite && chown node:node node_modules/.vite-temp node_modules/.vite
+USER node
+RUN node_modules/.bin/vitest run --maxWorkers=1 --no-cache --testTimeout=30000 lib/claves.test.ts lib/copias.test.ts lib/configuracion-servidor.test.ts lib/instrumentation.test.ts lib/motor-ia.test.ts lib/acceso.test.ts
+USER root
 RUN pnpm build
 
 FROM node:24-bookworm-slim

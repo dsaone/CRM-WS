@@ -16,7 +16,7 @@ const meta = vi.hoisted(() => ({ alAbrirTunel: vi.fn(async () => {}), numeroDelN
 vi.mock("./meta", () => meta);
 
 const modo = vi.hoisted(() => ({ valor: "prueba" as "prueba" | "oficial" }));
-vi.mock("./modo-prueba", () => ({ modoWhatsApp: vi.fn(() => modo.valor) }));
+vi.mock("./modo-prueba", () => ({ wahaGestionada: () => false, modoWhatsApp: vi.fn(() => modo.valor) }));
 
 const puente = vi.hoisted(() => ({ herramientaLista: vi.fn(() => true), arrancarPuente: vi.fn(async () => {}) }));
 vi.mock("./modo-prueba-puente", () => puente);

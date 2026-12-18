@@ -7,6 +7,7 @@ import { ejecutarAgente, type InfoIntento } from "./agente";
 import type { PeticionPrueba, ResultadoPrueba } from "./api-tipos";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { leerReservas } from "./bd";
+import { leerIA } from "./motor-ia";
 import { modeloEfectivo, parametroSeguro, telefonoComercial } from "./configuracion";
 import { configuracionParaProbar } from "./configuracion-servidor";
 import { entradaParaAgente } from "./entrada-agente";
@@ -113,7 +114,8 @@ export async function probarAsistente(
   const ts = ahora.getTime();
   const frases = config.agente.frases;
   const negocio = parametroSeguro(config.negocio.nombre) || perfil.nombre;
-  const modelo = modeloEfectivo(config.sistema, process.env.MODELO);
+  const ia = leerIA();
+  const modelo = ia.cuentas[ia.activo]?.modelo ?? modeloEfectivo(config.sistema, process.env.MODELO);
   const prefijo = config.regional.prefijo;
 
   // La clienta, solo en memoria. Nueva o en conversación pasa a conversación, como en producción.
@@ -163,7 +165,7 @@ export async function probarAsistente(
       descartes: r.descartes ?? [],
       ...(r.fallo !== undefined ? { fallo: r.fallo } : {}),
       uso,
-      costeUsd: r.uso ? costeUsd({ ...uso, cacheEscrita: r.cacheEscrita ?? 0 }, modelo) : 0,
+      costeUsd: ia.activo !== "anthropic" || !["claude-haiku-5-5","claude-sonnet-5-5"].includes(modelo) ? null : r.uso ? costeUsd({ ...uso, cacheEscrita: r.cacheEscrita ?? 0 }, modelo) : 0,
       ms,
       modelo,
       notas,
@@ -262,7 +264,7 @@ export async function probarAsistente(
   } catch (error) {
     if (deps?.senal?.aborted) throw new ErrorPrueba(400, "Prueba cancelada");
     texto = frases.fallo;
-    fallo = error instanceof Error ? error.message : String(error);
+    fallo = ia.cuentas[ia.activo] ? "El proveedor no pudo responder. Comprueba la clave, el saldo y el modelo." : error instanceof Error ? error.message : String(error);
   }
 
   const delModelo = salida?.mutaciones ?? [];

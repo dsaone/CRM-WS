@@ -26,6 +26,7 @@ export const CLAVES_DESDE_EL_PANEL: readonly NombreClave[] = [
 /** Todos los nombres que se pueden escribir en el archivo de claves. Nada de puertos, URL ni BD_LOCAL (I22). */
 const NOMBRES: ReadonlySet<string> = new Set<NombreClave>([
   ...CLAVES_DESDE_EL_PANEL,
+  "CRM_IA",
   "WEBHOOK_VERIFY_TOKEN",
   "WHATSAPP_PHONE_NUMBER_ID",
   "WHATSAPP_BUSINESS_ACCOUNT_ID",

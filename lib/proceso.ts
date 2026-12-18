@@ -1,3 +1,5 @@
+import { leerIA } from "./motor-ia";
+import { nombres } from "./proveedores";
 import { ejecutarAgente, type SalidaAgente } from "./agente";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
@@ -52,8 +54,13 @@ function estadoHttp(error: unknown): { status?: number; mensaje?: string } {
 }
 
 /** Por qué no ha podido contestar Claude. Sin estado HTTP (descartada dos veces, tiempo agotado), «Algo ha fallado». */
-function falloDeClaude(error: unknown): ErrorExplicado {
+function falloDelModelo(error: unknown): ErrorExplicado {
   const { status, mensaje } = estadoHttp(error);
+  const p = leerIA().activo;
+  if (p !== "anthropic") {
+    const causa = status === 401 || status === 403 ? "revisa el acceso al modelo" : status === 429 || status === 402 ? "revisa el saldo y los límites" : "no se pudo generar una respuesta";
+    return { ...explicar("desconocido"), titulo: nombres[p] + " · " + causa };
+  }
   return status === undefined ? explicar("desconocido") : explicarClaude(status, mensaje);
 }
 
@@ -268,7 +275,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
           if (senal.aborted) return;
           logError(`del agente con ${lead.nombre}`, error);
           texto = frases.fallo;
-          fallo = falloDeClaude(error);
+          fallo = falloDelModelo(error);
         }
       }
 

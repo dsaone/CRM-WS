@@ -8,6 +8,7 @@ import { leerPlantillas } from "./api-sistema";
 import { confirmar } from "./confirmaciones";
 import { BloqueAgenda } from "./configuracion/agenda";
 import { useConfiguracion } from "./configuracion/api";
+import { SelectorIA } from "./selector-ia";
 import { BloqueAsistente } from "./configuracion/asistente";
 import { Avanzado } from "./configuracion/avanzado";
 import { Conexiones } from "./configuracion/conexiones";
@@ -100,6 +101,7 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
         <BloqueWeb {...comun} />
       </Bloque>
       <Bloque id={SECCION.asistente.ancla} titulo={SECCION.asistente.nombre} tituloRef={refTitulo("asistente")}>
+        <SelectorIA />
         <BloqueAsistente {...comun} bd={bd} plantillas={plantillas} releerPlantillas={releerPlantillas} informacionNueva={informacionNueva} />
       </Bloque>
       <Bloque id={SECCION.agenda.ancla} titulo={SECCION.agenda.nombre} tituloRef={refTitulo("agenda")}>

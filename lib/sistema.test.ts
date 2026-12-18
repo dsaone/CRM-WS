@@ -261,9 +261,9 @@ describe("estadoConexiones", () => {
       delete process.env.ANTHROPIC_API_KEY;
       expect(filaDe(await estadoConexiones(), "claude")).toEqual({
         id: "claude",
-        nombre: "Claude (tu asistente)",
+        nombre: "Tu asistente",
         estado: "error",
-        detalle: "Falta la clave de Claude",
+        detalle: "Elige un proveedor de IA",
         accion: { texto: "Arreglar", paso: "claude" },
       });
     });
@@ -692,7 +692,7 @@ describe("estadoConexiones", () => {
     vi.mocked(meta.caducidad).mockResolvedValue(Date.now() / 1000 + 3600);
     const mal = (await estadoConexiones({ completo: true })).comprobaciones ?? [];
     const m = (id: string) => mal.find((c) => c.id === id);
-    expect(m("claves")).toEqual({ id: "claves", ok: false, texto: "Faltan claves: la clave de Claude y la clave secreta de la app", solucion: "Pégalas en Ajustes → Conexiones" });
+    expect(m("claves")).toEqual({ id: "claves", ok: false, texto: "Faltan claves: la clave de tu asistente y la clave secreta de la app", solucion: "Pégalas en Ajustes → Conexiones" });
     expect(m("plantilla")?.ok).toBeNull();
     expect(m("aviso")).toEqual({
       id: "aviso",

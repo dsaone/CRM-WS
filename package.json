@@ -13,11 +13,12 @@
     "start": "next start"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.92",
+    "@ai-sdk/anthropic": "4.0.125",
+    "@ai-sdk/openai": "4.0.140",
     "@electric-sql/pglite": "0.5.10",
     "@next/env": "16.4.6",
     "@ngrok/ngrok": "1.7.0",
-    "ai": "7.0.157",
+    "ai": "7.1.14",
     "lucide-react": "1.64.0",
     "next": "16.4.6",
     "postgres": "3.4.9",

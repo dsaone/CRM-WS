@@ -4,6 +4,8 @@
 // Nada de aquí escribe: solo lee y pregunta. Lo que tarda (Claude, Meta) se guarda 10 min en
 // globalThis, por huella de la clave («…abcd»): una clave nueva se vuelve a comprobar al momento.
 
+import { leerIA } from "./motor-ia";
+import { nombres, etiquetas } from "./proveedores";
 import { ZONA } from "./agenda";
 import type { EstadoConexiones, EstadoFila, FilaConexion, PasoPuesta, Puesta } from "./api-tipos";
 import { contarEjemplos, contarLeads, hayMensajeRealDeCliente } from "./bd";
@@ -268,8 +270,10 @@ async function calcularPuesta(): Promise<Puesta> {
   }
   const modelo = p.bd?.modelo ?? "claude-haiku-5-5";
 
-  let claude = !!env("ANTHROPIC_API_KEY");
-  if (claude) {
+  const ia = leerIA();
+  const configurada = ia.cuentas[ia.activo];
+  let claude = !!configurada || !!env("ANTHROPIC_API_KEY");
+  if (claude && !configurada) {
     const r = sinEsperar("claude", claveClaude(modelo), preguntarClaude(modelo), vidaClaude);
     claude = !(r && !r.ok && r.error.codigo === "claude.clave");
   }
@@ -333,8 +337,11 @@ function etiquetaModelo(modelo: IdModelo): string {
 }
 
 async function filaClaude(config: ConfiguracionResuelta, refrescar: boolean): Promise<Fila> {
-  const nombre = "Claude (tu asistente)";
-  if (!env("ANTHROPIC_API_KEY")) return fila("claude", nombre, "error", "Falta la clave de Claude", arreglarPaso("claude"));
+  const ia = leerIA();
+  const seleccion = ia.cuentas[ia.activo];
+  if (seleccion) return fila("claude", nombres[ia.activo] + " (tu asistente)", "ok", seleccion.modelo + " · Esfuerzo " + etiquetas[seleccion.esfuerzo].toLowerCase());
+  const nombre = env("ANTHROPIC_API_KEY") ? "Claude (tu asistente)" : "Tu asistente";
+  if (!env("ANTHROPIC_API_KEY")) return fila("claude", nombre, "error", "Elige un proveedor de IA", arreglarPaso("claude"));
   const modelo = modeloEfectivo(config.sistema, process.env.MODELO);
   const r = await comprobar("claude", claveClaude(modelo), preguntarClaude(modelo), vidaClaude, refrescar);
   if (r === TIEMPO) return fila("claude", nombre, "atencion", NO_SE_HA_PODIDO);
@@ -490,7 +497,7 @@ const EN_AJUSTES = "Pulsa Arreglar en Ajustes → Conexiones";
 
 function lineaClaves(): Linea {
   const faltan = [
-    ["ANTHROPIC_API_KEY", "la clave de Claude"],
+    ...(leerIA().cuentas[leerIA().activo] ? [] : [["ANTHROPIC_API_KEY", "la clave de tu asistente"]]),
     ["WHATSAPP_TOKEN", "el token de WhatsApp"],
     ["META_APP_SECRET", "la clave secreta de la app"],
     ["WHATSAPP_PHONE_NUMBER_ID", "el número de WhatsApp"],
@@ -498,7 +505,7 @@ function lineaClaves(): Linea {
   ]
     .filter(([variable]) => !env(variable))
     .map(([, texto]) => texto);
-  if (faltan.length === 0) return linea("claves", true, "Claves guardadas: Claude, WhatsApp y la clave secreta de la app");
+  if (faltan.length === 0) return linea("claves", true, `Claves guardadas: ${nombres[leerIA().activo]}, WhatsApp y la clave secreta de la app`);
   const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(", ")} y ${faltan.at(-1)}`;
   return linea("claves", false, `Faltan claves: ${lista}`, "Pégalas en Ajustes → Conexiones");
 }

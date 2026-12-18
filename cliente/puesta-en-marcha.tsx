@@ -20,7 +20,8 @@ import { PISTA_PUBLICAR, pasosMeta } from "@/lib/pasos-meta";
 import { pedirRefrescoConexiones } from "@/lib/refresco-conexiones";
 import type { Bd, Lead } from "@/lib/tipos";
 import { conectarMeta, crearPlantillas, guardarClave, leerClaves, leerPlantillas } from "./api-sistema";
-import { ATRIBUTOS_CLAVE, CampoClave, ClaveGuardada, ESTILOS, fraseDeError } from "./campo-clave";
+import { SelectorIA } from "./selector-ia";
+import { ATRIBUTOS_CLAVE, ClaveGuardada, ESTILOS, fraseDeError } from "./campo-clave";
 import { ESTILOS_TOQUE } from "./configuracion/controles";
 import { ChatDePrueba } from "./chat-de-prueba";
 import { Estado, EstadoDeMensaje, PruebaWhatsApp } from "./configuracion/conexiones";
@@ -825,15 +826,7 @@ function PasoClaude(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =>
       <Cabecera estado={estado} hechos={p.hechos} paso="claude" />
       <div className="mt-10 flex flex-col gap-10">
         <Tarjeta>
-          <CampoClave
-            nombre="ANTHROPIC_API_KEY"
-            etiqueta="Clave de Claude"
-            ayuda="La sacas de platform.claude.com → API Keys. Se paga por uso: añade saldo en Billing."
-            alGuardar={() => {
-              setAceptada(true);
-              marcarHecho("claude");
-            }}
-          />
+          <SelectorIA alActivar={() => { setAceptada(true); marcarHecho("claude"); }} />
         </Tarjeta>
         {lista && (
           <section aria-labelledby="titulo-habla" className="flex flex-col gap-4">
