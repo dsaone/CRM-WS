@@ -72,6 +72,12 @@ it("un aviso de entrega prevalece sobre un fallo y bloquea el reintento", async 
   expect(enviar).not.toHaveBeenCalled();
 });
 
+it("respeta la baja del cliente aunque el mensaje original haya fallado", async () => {
+  await guardarMutaciones([{ t: "silencio", leadId: lead.id, ts: Date.now() }]);
+  expect((await reintentar()).status).toBe(409);
+  expect(enviar).not.toHaveBeenCalled();
+});
+
 it("bloquea el reintento si ya salió otra respuesta", async () => {
   await guardarMutaciones([{ t: "mensaje", leadId: lead.id, mensaje: {
     id: "wamid.prueba.POSTERIOR", de: "agente", texto: "Hola, Laura", ts: Date.now() + 1, entrega: "enviado",

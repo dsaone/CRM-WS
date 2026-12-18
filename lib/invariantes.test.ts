@@ -683,6 +683,7 @@ const ENVIAN_AL_DUENO = [
 ];
 const ENVIAN_AL_CLIENTE = [
   "app/api/cita/route.ts", // el aviso de la cita dada, cambiada o anulada a mano (409 o sin envío si está silenciado)
+  "app/api/reintentar-respuesta/route.ts", // reenvío explícito de una respuesta fallida (409 si está silenciado)
   "app/api/responder/route.ts", // la respuesta escrita a mano (409 si está silenciado)
   "app/api/retomar/route.ts", // el mensaje aprobado para retomar (409 si está silenciado)
   "lib/alta.ts", // la bienvenida de un formulario nuevo: un formulario nuevo es consentimiento y levanta el silencio (F7)
