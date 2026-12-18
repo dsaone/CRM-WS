@@ -62,7 +62,7 @@ try {
     crearConexion: (eventos) =>
       e.MODO_PRUEBA_FALSO === "1"
         ? crearConexionFalsa(eventos)
-        : crearConexionWaha(eventos, { url: e.URL_WAHA, clave: () => leerConfig()?.claveWaha ?? "", log }),
+        : crearConexionWaha(eventos, { url: e.URL_WAHA, clave: () => e.WAHA_API_KEY ?? leerConfig()?.claveWaha ?? "", log }),
   });
 } catch (error) {
   log(error?.code === "EADDRINUSE" ? `El puerto ${puerto} está ocupado: cierra lo que lo use y vuelve a abrir el CRM.` : `No se ha podido arrancar: ${error?.message ?? error}`);

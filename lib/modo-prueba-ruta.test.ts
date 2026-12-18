@@ -171,3 +171,20 @@ describe("el webhook en modo prueba", () => {
     expect(buzon.recibir).toHaveBeenCalledTimes(1);
   });
 });
+
+it("Dokploy requiere clave de WAHA, conserva la aceptación y oculta los secretos", async () => {
+  vi.stubEnv("CRM_DOMINIO", "crm.example.org");
+  vi.stubEnv("CRM_WAHA", "1");
+  vi.stubEnv("WAHA_API_KEY", "");
+  const activar = (acepto: boolean) => POST(peticion({ accion: "activar", acepto }, "crm.example.org"));
+  expect((await activar(true)).status).toBe(404);
+  const clave = "a".repeat(64);
+  vi.stubEnv("WAHA_API_KEY", clave);
+  expect((await activar(false)).status).toBe(400);
+  const r = await activar(true);
+  expect(r.status).toBe(200);
+  expect(await r.text()).not.toContain(clave);
+  expect(leerModoPrueba()?.claveWaha).toBe(clave);
+  expect(modoWhatsApp()).toBe("prueba");
+  expect(prepararModoPrueba).toHaveBeenCalled();
+});

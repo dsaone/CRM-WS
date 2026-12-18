@@ -14,6 +14,7 @@ export const TEXTO_ACEPTO_WAHA = "Entiendo que no es la vía oficial y usaré un
 export interface EstadoModoPrueba {
   ok: true;
   activo: boolean;
+  gestionada?: boolean;
   /**
    * Docker y WAHA en este ordenador. «sin-docker»: Docker no está instalado; «docker-parado»: está
    * pero cerrado; «instalando»: descargando WAHA o arrancando su contenedor (`paso` dice qué);

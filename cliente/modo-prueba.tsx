@@ -322,7 +322,7 @@ function CuerpoWaha(p: { estado: EstadoConexionQr; paso: EstadoPasoQr; arrancar:
   }
   return (
     <>
-      <p className={TEXTO}>WAHA es un programa libre que hace de WhatsApp Web en este ordenador, dentro de Docker. La primera vez se descarga y puede tardar unos minutos.</p>
+      <p className={TEXTO}>WAHA conecta WhatsApp a través de Docker. El primer arranque puede tardar unos minutos.</p>
       <div>
         <button type="button" onClick={p.arrancar} className={ESTILOS_TOQUE.boton}>
           Arrancar WAHA
@@ -475,7 +475,7 @@ export function ConectarPorQr(p: { prefijo: string; alListo: (listo: boolean) =>
   return (
     <section aria-label="Conectar WhatsApp con un QR" className="min-w-0 rounded-[14px] border border-linea bg-white px-6 pt-6 pb-6 max-sm:px-4">
       <ol className="flex flex-col">
-        <Paso numero={1} titulo="Docker Desktop" estado={pasos.docker} palabra={pasos.docker === "hecho" ? "Abierto" : estado.instalacion.fase === "sin-docker" ? "Sin instalar" : "Cerrado"} abierto={pasos.docker !== "hecho"} resumen="Instalado y abierto en este ordenador">
+        <Paso numero={1} titulo={estado.gestionada ? "Docker en Dokploy" : "Docker Desktop"} estado={pasos.docker} palabra={pasos.docker === "hecho" ? "Abierto" : estado.instalacion.fase === "sin-docker" ? "Sin instalar" : "Cerrado"} abierto={pasos.docker !== "hecho"} resumen={estado.gestionada ? "Gestionado por el servidor" : "Instalado y abierto en este ordenador"}>
           <CuerpoDocker estado={estado} releer={releer} />
         </Paso>
 
@@ -484,7 +484,7 @@ export function ConectarPorQr(p: { prefijo: string; alListo: (listo: boolean) =>
           titulo="Arrancar WAHA"
           estado={pasos.waha}
           abierto={pasos.waha !== "hecho" && pasos.waha !== "pendiente"}
-          resumen={pasos.waha === "hecho" ? resumenWaha(estado) : "Cuando Docker Desktop esté abierto"}
+          resumen={pasos.waha === "hecho" ? resumenWaha(estado) : "Cuando Docker esté disponible"}
         >
           <CuerpoWaha estado={estado} paso={pasos.waha} arrancar={arrancar} />
           {errorArrancar && (
@@ -759,7 +759,7 @@ export function AjustesWaha(p: { prefijo: string; abrirPasos: () => void; alOfic
         <h3 id="titulo-waha" className="text-[14px] leading-5 font-medium text-tinta">
           Conexión por QR · WAHA
         </h3>
-        <p className={ESTILOS.ayuda}>Tu WhatsApp está vinculado como en WhatsApp Web, con WAHA en Docker Desktop, en este ordenador.</p>
+        <p className={ESTILOS.ayuda}>Tu WhatsApp está vinculado a WAHA como en WhatsApp Web.</p>
       </div>
       <AvisoWaha compacto />
       <p className={`flex items-start gap-2.5 text-[14px] leading-5 font-medium ${TEXTO_TONO[frase.tono]}`} aria-live="polite">

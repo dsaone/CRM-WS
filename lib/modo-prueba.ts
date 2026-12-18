@@ -5,8 +5,7 @@
 // sube. Solo en el servidor.
 //
 // El desvío de los envíos al puente lo decide este módulo: ningún navegador cambia GRAPH_BASE_URL
-// ni ninguna otra *_BASE_URL, que siguen siendo solo de .env. En modo servidor (CRM_DOMINIO) no
-// existe: modoWhatsApp() es siempre «oficial».
+// ni ninguna otra *_BASE_URL, que siguen siendo solo de .env. En servidor, solo se activa con WAHA gestionada.
 
 import { randomBytes } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -85,12 +84,18 @@ export function puertoWaha(): number {
   return Number.isInteger(fijado) && fijado > 0 && fijado < 65536 ? fijado : 3000;
 }
 
+export function wahaGestionada(): boolean {
+  return modoServidor() && process.env.CRM_WAHA === "1" && /^[a-f0-9]{64}$/.test(process.env.WAHA_API_KEY ?? "");
+}
+
 export function urlWaha(): string {
+  if (wahaGestionada()) return "http://waha:3000";
   return `http://127.0.0.1:${puertoWaha()}`;
 }
 
 /** El panel de WAHA (usuario «admin», contraseña: la clave de WAHA). Solo en este ordenador. */
 export function panelWaha(): string {
+  if (wahaGestionada()) return "";
   return `http://localhost:${puertoWaha()}/dashboard`;
 }
 
@@ -106,7 +111,7 @@ function valida(datos: unknown): ConfigModoPrueba | null {
   const permitidos = Array.isArray(d.permitidos) ? d.permitidos.filter((p): p is string => typeof p === "string" && /^\d{6,15}$/.test(p)) : [];
   // Un archivo de antes de WAHA no tiene clave: la pone asegurarClaveWaha() al preparar.
   const claveWaha = typeof d.claveWaha === "string" && /^[A-Za-z0-9_-]{32,}$/.test(d.claveWaha) ? d.claveWaha : "";
-  return { version: 1, modo: "prueba", secreto: d.secreto, claveWaha, permitidos, aceptadoEn: typeof d.aceptadoEn === "number" ? d.aceptadoEn : 0 };
+  return { version: 1, modo: "prueba", secreto: d.secreto, claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : claveWaha, permitidos, aceptadoEn: typeof d.aceptadoEn === "number" ? d.aceptadoEn : 0 };
 }
 
 /** La configuración del modo prueba, o null si no está elegido. Nunca lanza. */
@@ -131,9 +136,9 @@ export function leerModoPrueba(): ConfigModoPrueba | null {
   return valor;
 }
 
-/** Por dónde sale WhatsApp. En modo servidor, siempre por Meta. */
+/** Por dónde sale WhatsApp. En servidor, el QR requiere WAHA gestionada. */
 export function modoWhatsApp(): "oficial" | "prueba" {
-  if (modoServidor()) return "oficial";
+  if (modoServidor() && !wahaGestionada()) return "oficial";
   return leerModoPrueba() ? "prueba" : "oficial";
 }
 
@@ -152,13 +157,13 @@ const nuevaClave = () => randomBytes(32).toString("base64url");
 
 /** Elige el modo prueba (el dueño ha marcado la casilla del aviso). Conserva las claves y la lista que hubiera. */
 export function activarModoPrueba(ahora = Date.now()): ConfigModoPrueba {
-  if (modoServidor()) throw new Error("WhatsApp por QR (WAHA) solo funciona en este ordenador");
+  if (modoServidor() && !wahaGestionada()) throw new Error("WhatsApp por QR (WAHA) solo funciona en este ordenador");
   const antes = leerModoPrueba();
   return escribir({
     version: 1,
     modo: "prueba",
     secreto: antes?.secreto ?? nuevaClave(),
-    claveWaha: antes?.claveWaha || nuevaClave(),
+    claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : antes?.claveWaha || nuevaClave(),
     permitidos: antes?.permitidos ?? [],
     aceptadoEn: ahora,
   });

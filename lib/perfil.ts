@@ -46,7 +46,7 @@ function avisarCadaMinuto(clave: string, avisar: () => void): void {
 
 /** El archivo de instrucciones del asistente, en la carpeta del CRM. */
 export function rutaAgente(): string {
-  return path.join(/*turbopackIgnore: true*/ process.cwd(), "agente.md");
+  return path.join(/*turbopackIgnore: true*/ process.cwd(), process.env.CRM_WAHA === "1" ? "config/agente.md" : "agente.md");
 }
 
 /** SHA-1 en hexadecimal, los 12 primeros caracteres. */

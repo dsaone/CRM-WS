@@ -213,7 +213,7 @@ const enPrueba = (estado: EstadoApp | null): boolean => estado?.modoWhatsApp ===
  * conectado de antes. Así nadie acaba pegando un token de Meta por entrar a la puesta por otro paso.
  */
 function pideQr(estado: EstadoApp, t: Tienda): boolean {
-  return estado.modo === "local" && !enPrueba(estado) && !t.oficial && !estado.puesta.whatsapp;
+  return (estado.modo === "local" || !!estado.wahaGestionada) && !enPrueba(estado) && !t.oficial && !estado.puesta.whatsapp;
 }
 
 function Marcas(p: { estado: EstadoApp; hechos: PasoPuesta[]; actual: PasoPuesta }): JSX.Element {
@@ -386,8 +386,8 @@ export function PuestaEnMarcha(): JSX.Element | null {
       <div key={pantalla} className={`mx-auto flex min-h-full w-full flex-col px-6 py-14 max-sm:px-4 max-sm:py-12 ${ancho}`}>
         {pantalla === "bienvenida" && (
           <Bienvenida
-            empezar={() => cambiar({ pantalla: pendientes[0] ?? "negocio", oficial: estado.modo === "local" && !enPrueba(estado) ? true : t.oficial })}
-            probar={estado.modo === "local" && !enPrueba(estado) ? () => cambiar({ pantalla: "aviso-prueba" }) : null}
+            empezar={() => cambiar({ pantalla: pendientes[0] ?? "negocio", oficial: (estado.modo === "local" || !!estado.wahaGestionada) && !enPrueba(estado) ? true : t.oficial })}
+            probar={(estado.modo === "local" || !!estado.wahaGestionada) && !enPrueba(estado) ? () => cambiar({ pantalla: "aviso-prueba" }) : null}
             prueba={enPrueba(estado)}
             aplazar={aplazar}
           />
@@ -468,7 +468,7 @@ function Bienvenida(p: { empezar: () => void; probar: (() => void) | null; prueb
               <span className="rounded-full bg-ok/12 px-2 py-0.5 text-[12px] leading-4 font-medium text-ok-texto">Recomendado</span>
             </span>
             <span className="text-[14px] leading-[21px] text-secundario text-pretty">
-              Como WhatsApp Web: escaneas un código con el móvil del negocio. Gratis y en este ordenador, con Docker Desktop.
+              Como WhatsApp Web: escaneas un código con el móvil del negocio. La conexión se realiza con WAHA.
             </span>
             <span className="text-[13px] leading-[18px] text-secundario">No es la vía oficial: antes de activarlo te contamos qué supone.</span>
           </span>
@@ -516,7 +516,7 @@ function AvisoPrueba(p: { seguir: () => void; volver?: () => void; oficial: () =
     <div className="flex flex-col items-start">
       <Titulo>Conexión por QR · WAHA</Titulo>
       <p className="mt-4 max-w-[560px] text-[16px] leading-6 text-secundario text-pretty">
-        Vinculas el WhatsApp del negocio escaneando un QR, como en WhatsApp Web. Lo hace WAHA, un programa libre que funciona en este ordenador con Docker Desktop.
+        Vinculas el WhatsApp del negocio escaneando un QR, como en WhatsApp Web. Lo hace WAHA, un programa libre que funciona en Docker.
       </p>
       <AvisoWaha className="mt-6 max-w-[560px]" />
       <form

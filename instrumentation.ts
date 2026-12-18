@@ -57,6 +57,7 @@ async function arrancarConexiones(tunel: ModuloTunel, meta: ModuloMeta, modoPrue
   try {
     const puerto = process.env.PUERTO || "8000";
     if (!(await servidorListo(`http://127.0.0.1:${puerto}/api/estado?solo=firma`, dominio))) return;
+    if (modoPrueba.wahaGestionada() && modoPrueba.modoWhatsApp() === "prueba") return;
     if (tunel.modoServidor() || process.env.CRM_URL_PUBLICA?.trim()) {
       const e = process.env;
       const publica = tunel.urlPublica();
@@ -83,7 +84,7 @@ function escribirCodigoDeAlta(dominio: string): void {
     // propia línea y se escribe tal cual con console.log, no con lib/log.
     const codigo = process.env.CODIGO_ALTA?.trim();
     const hayContrasena = !!process.env.CLAVE_PANEL_HASH?.trim();
-    if (!hayContrasena && codigo) {
+    if (!hayContrasena && codigo && !process.env.CRM_ALTA_INICIAL) {
       console.log(`Código de alta del panel: ${codigo} (abre https://${dominio}/entrar)`);
     }
   } catch {
@@ -112,7 +113,7 @@ export async function register() {
     if (process.env.BD_LOCAL) return; // pruebas: nada
     // Modo prueba (WhatsApp por QR, solo en local): si está elegido y preparado, su puente vuelve a
     // arrancar con el CRM. Nunca impide que el servidor arranque.
-    if (!dominio) {
+    if (!dominio || process.env.CRM_WAHA === "1") {
       try {
         const [modoPrueba, puente] = await Promise.all([import("./lib/modo-prueba"), import("./lib/modo-prueba-puente")]);
         if (modoPrueba.modoWhatsApp() === "prueba" && puente.herramientaLista()) void puente.arrancarPuente().catch(() => undefined);

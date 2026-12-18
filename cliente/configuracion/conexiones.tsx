@@ -483,7 +483,7 @@ export function Conexiones(): JSX.Element {
         <>
           {estado?.numeroDePrueba && <FilaNumeroDePrueba />}
 
-          {app?.modo === "local" && <OfrecerWaha />}
+          {(app?.modo === "local" || app?.wahaGestionada) && <OfrecerWaha />}
 
           <MensajesAprobados />
 

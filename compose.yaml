@@ -1,0 +1,42 @@
+services:
+  crm:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      CRM_ALTA_INICIAL: ${CRM_ALTA_INICIAL:-}
+      CRM_DOMINIO: ${CRM_DOMINIO:?Define CRM_DOMINIO}
+      WAHA_API_KEY: ${WAHA_API_KEY:?Define WAHA_API_KEY}
+    expose: ["3000"]
+    volumes:
+      - datos:/app/datos
+      - ajustes:/app/config
+      - copias:/app/copias
+    networks: [privada, dokploy-network]
+    depends_on: [waha]
+  waha:
+    image: devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76
+    restart: unless-stopped
+    environment:
+      WAHA_API_KEY: ${WAHA_API_KEY:?Define WAHA_API_KEY}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_API_KEY}
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_API_KEY}
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WHATSAPP_RESTART_ALL_SESSIONS: "true"
+      WHATSAPP_FILES_MIMETYPES: audio
+      WHATSAPP_FILES_LIFETIME: "600"
+      WAHA_PRINT_QR: "false"
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_LOG_LEVEL: warn
+      WAHA_HTTP_LOG_LEVEL: warn
+    volumes: ["sesiones:/app/.sessions"]
+    networks: [privada]
+networks:
+  privada: {}
+  dokploy-network:
+    external: true
+volumes:
+  sesiones: {}
+  datos: {}
+  ajustes: {}
+  copias: {}

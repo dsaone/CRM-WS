@@ -175,6 +175,9 @@ describe("modo servidor: superficie pública", () => {
   });
 
   it("/api/estado sin solo=firma es privada; con otro parámetro más sigue siendo pública", () => {
+    expect(sinSesion(pet({ ruta: "/api/modo-prueba" }))).toEqual(RESPUESTA_401);
+    expect(sinSesion(escritura({ ruta: "/api/modo-prueba" }))).toEqual(RESPUESTA_401);
+    expect(conSesion(escritura({ ruta: "/api/modo-prueba" }))).toEqual({ tipo: "pasa" });
     expect(sinSesion(pet({ ruta: "/api/estado" }))).toEqual(RESPUESTA_401);
     expect(sinSesion(pet({ ruta: "/api/estado", consulta: "?solo=otra" }))).toEqual(RESPUESTA_401);
     expect(sinSesion(pet({ ruta: "/api/estado", consulta: "?solo=firma&x=1" }))).toEqual({ tipo: "pasa" });

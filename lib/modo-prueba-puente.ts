@@ -33,6 +33,7 @@ import {
   puertoPuente,
   puertoWaha,
   urlWaha,
+  wahaGestionada,
 } from "./modo-prueba";
 import type { EstadoModoPrueba } from "./modo-prueba-reglas";
 
@@ -117,7 +118,7 @@ export function fijarDocker(ejecutor: Docker | null): void {
  */
 export function herramientaLista(): boolean {
   if (conWhatsAppFalso()) return interno().instaladoFalso;
-  return !!leerModoPrueba()?.claveWaha && existsSync(carpetaWaha());
+  return !!leerModoPrueba()?.claveWaha && (wahaGestionada() || existsSync(carpetaWaha()));
 }
 
 // ---- Docker ----
@@ -403,7 +404,7 @@ export async function consultarInstalacion(): Promise<{ instalacion: EstadoInsta
     return { instalacion: { fase: "preparada", paso: null, segundos: null, error: null }, waha };
   }
   if (i.instalacion.error) return { instalacion: { fase: "error", paso: null, segundos: null, error: i.instalacion.error }, waha: null };
-  if (conWhatsAppFalso()) return { instalacion: { fase: "preparada", paso: null, segundos: null, error: null }, waha: null };
+  if (wahaGestionada() || conWhatsAppFalso()) return { instalacion: { fase: "preparada", paso: null, segundos: null, error: null }, waha: null };
   const d = await comprobarDocker();
   if (d.fase === "sin-permiso") return { instalacion: { fase: "error", paso: null, segundos: null, error: TEXTOS_WAHA.sinPermiso }, waha: null };
   return { instalacion: { fase: d.fase === "ok" ? "preparada" : d.fase, paso: null, segundos: null, error: null }, waha: null };
@@ -427,6 +428,9 @@ export function prepararModoPrueba(o: { arrancar?: () => Promise<void> } = {}): 
         await new Promise((resolver) => setTimeout(resolver, INSTALACION_FALSA_MS));
         i.instaladoFalso = true;
       }
+    } else if (wahaGestionada()) {
+      pasoInstalacion("Esperando a WAHA en Dokploy…");
+      await esperarWaha();
     } else {
       const d = await comprobarDocker(true);
       // Sin Docker o con él cerrado no es un error: lo cuenta la fase y la puesta en marcha lo pide.
@@ -483,6 +487,7 @@ export async function esperarPreparacion(): Promise<void> {
  * se descarga otra vez). Si Docker está cerrado no se puede: se dice en el registro.
  */
 export async function quitarWaha(): Promise<void> {
+  if (wahaGestionada()) return;
   const i = interno();
   i.waha = null;
   if (conWhatsAppFalso()) {
@@ -532,6 +537,7 @@ export async function arrancarPuente(reintento = false): Promise<void> {
     URL_WEBHOOK_MODO_PRUEBA: `http://127.0.0.1:${process.env.PUERTO || "8000"}/webhook`,
     ARCHIVO_MODO_PRUEBA: archivoModoPrueba(),
     URL_WAHA: urlWaha(),
+    ...(wahaGestionada() ? { WAHA_API_KEY: process.env.WAHA_API_KEY! } : {}),
     PID_APP: String(process.pid),
     ...(conWhatsAppFalso() ? { MODO_PRUEBA_FALSO: "1" } : {}),
   });

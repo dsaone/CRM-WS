@@ -3,14 +3,14 @@ import { cambioDeSistema } from "@/lib/cambio-sistema";
 import { telefonoComercial } from "@/lib/configuracion";
 import { configuracionParaPintar } from "@/lib/configuracion-servidor";
 import { log, logError } from "@/lib/log";
-import { activarModoPrueba, borrarModoPrueba, guardarPermitidos, leerModoPrueba } from "@/lib/modo-prueba";
+import { wahaGestionada, activarModoPrueba, borrarModoPrueba, guardarPermitidos, leerModoPrueba } from "@/lib/modo-prueba";
 import { consultarInstalacion, consultarPuente, desvincularPuente, prepararModoPrueba, quitarWaha } from "@/lib/modo-prueba-puente";
 import { enmascararVinculado, estaPermitido, revisarPermitidos, TEXTO_ACEPTO_WAHA, type EstadoModoPrueba } from "@/lib/modo-prueba-reglas";
 import { abrirTunel, cerrarTunel, modoServidor, tokenNgrok } from "@/lib/tunel";
 
 // El «modo prueba» (WhatsApp vinculado con un QR por WAHA, no la vía oficial): elegirlo, arrancar
 // WAHA («preparar»), la lista de números permitidos, desvincular el móvil y volver a la vía oficial
-// (que para y quita el contenedor de WAHA). Solo en local: en modo servidor no existe, y aquí solo
+// (que para y quita el contenedor de WAHA). En Dokploy el proxy valida la sesión. En local solo
 // contesta a quien llama a este ordenador por su nombre (además de proxy.ts).
 
 export const dynamic = "force-dynamic";
@@ -27,7 +27,8 @@ function errorApi(status: number, error: string, extra: Omit<ErrorApi, "ok" | "e
 
 /** null si se puede usar; si no, la respuesta que lo niega. */
 function negar(request: Request): Response | null {
-  if (modoServidor()) return errorApi(404, SOLO_LOCAL);
+  // proxy.ts ya exige dominio, sesión y origen para las escrituras.
+  if (modoServidor()) return wahaGestionada() ? null : errorApi(404, SOLO_LOCAL);
   const host = (request.headers.get("host") ?? "").split(",")[0].trim().replace(/:\d+$/, "").toLowerCase();
   const reenviado = request.headers.get("x-forwarded-host");
   if (!LOCALES.has(host) || (reenviado && !LOCALES.has(reenviado.split(",")[0].trim().replace(/:\d+$/, "").toLowerCase()))) return errorApi(404, SOLO_LOCAL);
@@ -47,6 +48,7 @@ async function estado(): Promise<EstadoModoPrueba> {
   return {
     ok: true,
     activo: config !== null,
+    gestionada: wahaGestionada(),
     instalacion,
     waha,
     puente: { ...puente, numero: puente.numero ? enmascararVinculado(puente.numero, prefijo) : null },
@@ -73,6 +75,7 @@ export async function POST(request: Request) {
     if (accion === "activar") {
       if (cuerpo.acepto !== true) return errorApi(400, `Marca «${TEXTO_ACEPTO_WAHA}» para seguir`, { campo: "acepto" });
       activarModoPrueba();
+      if (wahaGestionada()) prepararModoPrueba();
       // Con WAHA no hay túnel: si estaba abierto para Meta, se cierra.
       await cerrarTunel();
       log("WhatsApp por QR (WAHA) elegido: no es la vía oficial");

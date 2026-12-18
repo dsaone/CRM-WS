@@ -4,7 +4,7 @@ import { firmaDePortada } from "@/lib/configuracion";
 import { configuracionParaPintar, leerBdConConfiguracion } from "@/lib/configuracion-servidor";
 import { logAviso, logError } from "@/lib/log";
 import { numeroDelNegocio } from "@/lib/meta";
-import { modoWhatsApp } from "@/lib/modo-prueba";
+import { modoWhatsApp, wahaGestionada } from "@/lib/modo-prueba";
 import { cifrasDeLaWeb } from "@/lib/numero-web";
 import { leerPerfil } from "@/lib/perfil";
 import { estadoPuesta } from "@/lib/sistema";
@@ -74,6 +74,7 @@ export async function GET(request: Request) {
     // BD_LOCAL solo lo pone scripts/servidor-pruebas.mjs. Las pruebas que borran datos lo miran antes.
     pruebas: Boolean(process.env.BD_LOCAL),
     modo: modoServidor() ? "servidor" : "local",
+    wahaGestionada: wahaGestionada(),
     modoWhatsApp: prueba ? "prueba" : "oficial",
     puesta: await puesta(),
     numero: n ? { texto: n.texto, enlace: `https://wa.me/${n.texto.replace(/\D/g, "")}?text=Hola` } : null,
