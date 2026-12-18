@@ -1,3 +1,4 @@
+import { escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
 import { ejecutarAgente, type SalidaAgente } from "./agente";
@@ -176,7 +177,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     // Ya lo lleva una persona, o es spam: el asistente no contesta más a este número con este perfil.
     if (motivo === "persona" || motivo === "spam") {
-      void marcarLeido(ultimo.wamid, false);
+      if (!ultimo.wamid.startsWith("wamid.prueba.")) void marcarLeido(ultimo.wamid, false);
       if (motivo === "persona" && pideBaja(textoNuevo)) await guardarMutaciones([{ t: "silencio", leadId, ts: Date.now() }]);
       log(motivo === "persona" ? `Sin respuesta, ya lo lleva una persona: ${lead.nombre}` : `Sin respuesta, es spam: ${lead.nombre}`);
       buzon.empezarEnvio(ejecucion, lote);
@@ -256,7 +257,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       }
     }
 
-    void marcarLeido(ultimo.wamid, true);
+    if (senal.aborted) return;
+    const parar = ultimo.wamid.startsWith("wamid.prueba.")
+      ? escribiendo(lote.telefono, lote.loteId, lote.mensajes.map(m => m.wamid), senal)
+      : null;
+    if (!parar) void marcarLeido(ultimo.wamid, true);
     marcarEscribiendo(lead.id, true);
     try {
       let texto: string;
@@ -327,6 +332,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         avisarSinEsperar(actualizado, salida.persona, ultimoDelCliente, config);
       }
     } finally {
+      parar?.();
       marcarEscribiendo(lead.id, false);
     }
   } catch (error) {

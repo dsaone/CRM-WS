@@ -100,6 +100,37 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     await esperarA(async () => (await estado()).fase === "conectado");
   }
 
+  it("lee en lote y limpia solo el turno que termina, sin desconectar otros chats", async () => {
+    await vincular();
+    const a = entrante(CLIENTE,"Hola"), b = entrante(CLIENTE,"¿Cómo estás?");
+    await esperarA(()=>recibidos.length===2);
+    const actividad = (estado:string,turno:string,telefono=CLIENTE,ids:string[]=[]) => pedir("/graph/actividad",{telefono,estado,turno,ids});
+    const otro = "34600111222";
+    expect((await actividad("typing","x",otro)).status).toBe(403);
+    permitidos.push(otro);
+    await actividad("typing","bot",CLIENTE,[a.id,b.id].map(x=>"wamid.prueba."+x));
+    expect(llamadasA("/api/sendSeen").at(-1)?.cuerpo).toMatchObject({messageIds:[a.payload.id,b.payload.id]});
+    await actividad("recording","operador",otro);
+    expect(llamadasA("/api/default/presence").at(-1)?.cuerpo).toMatchObject({presence:"recording",chatId:otro+"@c.us"});
+    await actividad("paused","antiguo");
+    expect(llamadasA("/api/stopTyping")).toHaveLength(0);
+    await actividad("paused","bot");
+    expect(llamadasA("/api/stopTyping")).toHaveLength(1);
+    expect(llamadasA("/api/default/presence").at(-1)?.cuerpo).not.toMatchObject({presence:"offline"});
+    await actividad("paused","operador",otro);
+    expect(llamadasA("/api/default/presence").at(-1)?.cuerpo).toMatchObject({presence:"offline"});
+  });
+
+  it("envía una nota únicamente a un número permitido y nunca como texto", async () => {
+    await vincular();
+    const voz = {datos:"GkXfo0FCQ0RFRg==",mime:"audio/webm",telefono:CLIENTE};
+    expect((await pedir("/graph/voz",{...voz,telefono:"34600111222"})).status).toBe(403);
+    expect((await pedir("/graph/voz",voz)).status).toBe(200);
+    expect(llamadasA("/api/sendVoice")).toHaveLength(1);
+    expect(llamadasA("/api/sendVoice")[0].cuerpo).toMatchObject({chatId:CLIENTE+"@c.us",convert:true,file:{data:voz.datos}});
+    expect(llamadasA("/api/sendText")).toHaveLength(0);
+  });
+
   it("crea la sesión «default» sin webhooks, escucha por WebSocket y saca el QR (que va cambiando)", async () => {
     const conQr = await esperarA(async () => {
       const e = await estado();

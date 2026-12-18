@@ -3,7 +3,7 @@ import { cambioDeSistema } from "@/lib/cambio-sistema";
 import { telefonoComercial } from "@/lib/configuracion";
 import { configuracionParaPintar } from "@/lib/configuracion-servidor";
 import { log, logError } from "@/lib/log";
-import { wahaGestionada, activarModoPrueba, borrarModoPrueba, guardarPermitidos, leerModoPrueba } from "@/lib/modo-prueba";
+import { wahaGestionada, activarModoPrueba, borrarModoPrueba, guardarPermitidos, guardarPausa, leerModoPrueba } from "@/lib/modo-prueba";
 import { consultarInstalacion, consultarPuente, desvincularPuente, prepararModoPrueba, quitarWaha } from "@/lib/modo-prueba-puente";
 import { enmascararVinculado, estaPermitido, revisarPermitidos, TEXTO_ACEPTO_WAHA, type EstadoModoPrueba } from "@/lib/modo-prueba-reglas";
 import { abrirTunel, cerrarTunel, modoServidor, tokenNgrok } from "@/lib/tunel";
@@ -15,7 +15,7 @@ import { abrirTunel, cerrarTunel, modoServidor, tokenNgrok } from "@/lib/tunel";
 
 export const dynamic = "force-dynamic";
 
-const ACCIONES = ["activar", "preparar", "permitidos", "desvincular", "oficial"] as const;
+const ACCIONES = ["activar", "preparar", "permitidos", "pausa", "desvincular", "oficial"] as const;
 type Accion = (typeof ACCIONES)[number];
 
 const SOLO_LOCAL = "WhatsApp por QR (WAHA) solo funciona con el CRM abierto en este ordenador";
@@ -53,6 +53,7 @@ async function estado(): Promise<EstadoModoPrueba> {
     waha,
     puente: { ...puente, numero: puente.numero ? enmascararVinculado(puente.numero, prefijo) : null },
     permitidos: config?.permitidos ?? [],
+    pausaSegundos: config?.pausaSegundos ?? 4,
     avisoPermitido: aviso ? estaPermitido(aviso, config?.permitidos ?? []) : null,
   };
 }
@@ -66,7 +67,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const negado = negar(request);
   if (negado) return negado;
-  const cuerpo = (await request.json().catch(() => undefined)) as { accion?: unknown; acepto?: unknown; numeros?: unknown } | null | undefined;
+  const cuerpo = (await request.json().catch(() => undefined)) as { accion?: unknown; acepto?: unknown; numeros?: unknown; segundos?: unknown } | null | undefined;
   if (cuerpo === undefined || typeof cuerpo !== "object" || cuerpo === null || Array.isArray(cuerpo)) return errorApi(400, "No se ha entendido la petición");
   if (typeof cuerpo.accion !== "string" || !(ACCIONES as readonly string[]).includes(cuerpo.accion)) return errorApi(400, "No se ha entendido la petición");
   const accion = cuerpo.accion as Accion;
@@ -83,6 +84,9 @@ export async function POST(request: Request) {
       return errorApi(409, "Primero elige WhatsApp por QR (WAHA)");
     } else if (accion === "preparar") {
       prepararModoPrueba();
+    } else if (accion === "pausa") {
+      if (typeof cuerpo.segundos !== "number" || ![2,4,6,8].includes(cuerpo.segundos)) return errorApi(400, "Elige 2, 4, 6 u 8 segundos");
+      guardarPausa(cuerpo.segundos);
     } else if (accion === "permitidos") {
       const { regional } = await configuracionParaPintar();
       const revisados = revisarPermitidos(cuerpo.numeros, regional.prefijo);

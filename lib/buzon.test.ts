@@ -37,6 +37,17 @@ beforeEach(() => {
 });
 
 describe("agrupar mensajes", () => {
+  it("WAHA espera cuatro segundos tras el último fragmento y forma una sola respuesta", async () => {
+    for (const parte of ["Hola", "¿Cómo estás?", "Quiero una cita"]) {
+      await buzon.recibir({...mensaje("wamid.prueba."+parte), texto:parte}, procesar);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(procesados).toHaveLength(0);
+    }
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(procesados).toHaveLength(1);
+    expect(procesados[0].lote.mensajes.map(m=>m.texto)).toEqual(["Hola","¿Cómo estás?","Quiero una cita"]);
+  });
+
   it("varios seguidos forman un solo lote con todos", async () => {
     await buzon.recibir(mensaje("w1"), procesar);
     vi.advanceTimersByTime(1_000);

@@ -69,7 +69,7 @@ async function pedir(cuerpo?: Record<string, unknown>): Promise<Resultado> {
   return { ok: true, estado: datos };
 }
 
-export function accionModoPrueba(accion: "activar" | "preparar" | "permitidos" | "desvincular" | "oficial", extra: Record<string, unknown> = {}): Promise<Resultado> {
+export function accionModoPrueba(accion: "activar" | "preparar" | "permitidos" | "pausa" | "desvincular" | "oficial", extra: Record<string, unknown> = {}): Promise<Resultado> {
   return pedir({ accion, ...extra }).then((r) => {
     // El resto del panel (la línea de estado, Conexiones, la puesta en marcha) vuelve a mirar.
     if (r.ok) {
@@ -744,6 +744,8 @@ export function AjustesWaha(p: { prefijo: string; abrirPasos: () => void; alOfic
   // Se vigila cada 2 s mientras no está conectado (el estado cambia solo); conectado, basta con leer al entrar.
   const [vigilar, setVigilar] = useState(true);
   const { estado, poner, releer } = useModoPrueba(vigilar);
+  const [guardandoPausa, guardarPausa] = useState(false);
+  const [avisoPausa, avisarPausa] = useState("");
   const fasePuente = estado?.puente.fase;
   useEffect(() => {
     if (fasePuente !== undefined) setVigilar(fasePuente !== "conectado");
@@ -780,6 +782,24 @@ export function AjustesWaha(p: { prefijo: string; abrirPasos: () => void; alOfic
           )}
         </Dato>
       </dl>
+      <div className="grid gap-1.5 text-sm text-tinta">
+        <label className="flex flex-wrap items-center justify-between gap-2 font-medium">
+          Espera tras el último mensaje
+          <select className="min-h-10 rounded-lg border border-linea bg-white px-3" value={estado.pausaSegundos ?? 4}
+            disabled={guardandoPausa} onChange={async e => {
+              guardarPausa(true);
+              avisarPausa("Guardando…");
+              const r = await accionModoPrueba("pausa",{segundos:Number(e.target.value)});
+              if (r.ok) poner(r.estado);
+              avisarPausa(r.ok ? "Guardado" : r.error);
+              guardarPausa(false);
+            }}>
+            {[2,4,6,8].map(s=><option key={s} value={s}>{s} segundos</option>)}
+          </select>
+        </label>
+        <p className={ESTILOS.ayuda}>El asistente agrupa los mensajes de cada cliente. Si llega otro antes de enviar, prepara una sola respuesta con todo el contexto.</p>
+        <span role="status" className={ESTILOS.ayuda}>{avisoPausa}</span>
+      </div>
       <div className="flex flex-wrap items-center gap-2">
         {conectado ? (
           <button

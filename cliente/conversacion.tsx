@@ -6,6 +6,7 @@ import { vinoDeLaWeb } from "@/lib/fuente";
 import { textoVentana, ventana24h, volvioAEscribir } from "@/lib/hilo";
 import { esEjemplo } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
+import { NotaVoz, useActividad } from "./actividad-waha";
 import { confirmar } from "./confirmaciones";
 import { cerrarVisita, desfaseServidor, permitirMensajes, responderAMano } from "./datos";
 import { Ficha } from "./ficha";
@@ -198,6 +199,8 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
   const ejemplo = esEjemplo(lead);
+  const [voz, bloquear] = useState(false);
+  const {habilitada, indicar} = useActividad(lead.id, ejemplo, lead.mensajes.findLast(m=>m.de==="cliente")?.id ?? "");
 
   // Crece con el texto hasta unas cinco líneas; a partir de ahí se desplaza.
   useLayoutEffect(() => {
@@ -211,7 +214,8 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
 
   const enviar = async () => {
     const limpio = texto.trim();
-    if (!limpio || enviando || ejemplo) return;
+    if (!limpio || enviando || ejemplo || voz) return;
+    indicar("paused");
     setEnviando(true);
     setError(null);
     const fallo = await responderAMano(lead.id, limpio);
@@ -237,7 +241,7 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
       className="border-t border-linea bg-white px-5 pt-3 pb-3.5 max-sm:sticky max-sm:bottom-0 max-sm:z-[1] max-sm:px-4"
     >
       <div className="flex items-end gap-2">
-        <label htmlFor="respuesta-manual" className="sr-only">
+        {!voz && <><label htmlFor="respuesta-manual" className="sr-only">
           Mensaje para {lead.nombre}
         </label>
         <textarea
@@ -247,7 +251,11 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
           value={texto}
           disabled={ejemplo}
           maxLength={LARGO_MAXIMO}
-          onChange={(evento) => setTexto(evento.target.value)}
+          onBlur={() => indicar("paused")}
+          onChange={(evento) => {
+            setTexto(evento.target.value);
+            indicar(evento.target.value.trim() ? "typing" : "paused");
+          }}
           onKeyDown={(evento) => {
             // Intro envía, como en WhatsApp Web. Mayús+Intro hace un salto de línea.
             if (evento.key === "Enter" && !evento.shiftKey && !evento.nativeEvent.isComposing) {
@@ -258,16 +266,18 @@ function Caja({ lead, ahora, refrescar, conLlevarloYo }: { lead: Lead; ahora: nu
           placeholder={`Escribe a ${lead.nombre}`}
           aria-describedby="respuesta-ayuda"
           aria-invalid={!!error}
-          className="min-h-11 flex-1 resize-none rounded-[10px] border border-linea bg-white px-3.5 py-3 text-[14px] leading-5 outline-none placeholder:text-secundario focus-visible:border-tinta/40 focus-visible:ring-2 focus-visible:ring-tinta/10 disabled:cursor-not-allowed disabled:bg-lienzo"
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-[10px] border border-linea bg-white px-3.5 py-3 text-[14px] leading-5 outline-none placeholder:text-secundario focus-visible:border-tinta/40 focus-visible:ring-2 focus-visible:ring-tinta/10 disabled:cursor-not-allowed disabled:bg-lienzo"
         />
-        <button
+        </>}
+        {habilitada && !texto.trim() && !enviando && <NotaVoz leadId={lead.id} indicar={indicar} refrescar={refrescar} bloquear={bloquear} error={setError}/>}
+        {!voz && <button
           type="submit"
           aria-label="Enviar por WhatsApp"
           disabled={ejemplo || !texto.trim() || enviando}
           className="flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-[10px] bg-tinta text-white transition-colors duration-150 ease-out hover:bg-black focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-tinta disabled:cursor-default disabled:bg-tinta/25"
         >
           {enviando ? <LoaderCircle className="size-[18px] animate-spin" strokeWidth={1.75} /> : <SendHorizontal className="size-[18px]" strokeWidth={1.75} />}
-        </button>
+        </button>}
       </div>
       <div id="respuesta-ayuda" className="mt-2 flex items-start justify-between gap-3 px-1 text-[12px] leading-4">
         {ejemplo ? (

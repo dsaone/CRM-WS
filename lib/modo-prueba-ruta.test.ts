@@ -57,6 +57,13 @@ const peticion = (cuerpo?: unknown, host = "localhost:8128") =>
   });
 
 describe("/api/modo-prueba", () => {
+  it("guarda el tiempo de agrupación sin cambiar la sesión ni aceptar pausas fuera de rango", async () => {
+    activarModoPrueba();
+    const secreto = leerModoPrueba()?.secreto;
+    expect((await POST(peticion({accion:"pausa",segundos:6}))).status).toBe(200);
+    expect((await POST(peticion({accion:"pausa",segundos:0}))).status).toBe(400);
+    expect(leerModoPrueba()).toMatchObject({secreto,pausaSegundos:6});
+  });
   it("sin la casilla «Entiendo que no es la vía oficial…» no se activa nada", async () => {
     for (const cuerpo of [{ accion: "activar" }, { accion: "activar", acepto: "true" }, { accion: "activar", acepto: false }]) {
       const r = await POST(peticion(cuerpo));

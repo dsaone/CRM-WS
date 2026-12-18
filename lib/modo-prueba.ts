@@ -42,6 +42,7 @@ export interface ConfigModoPrueba {
   /** La clave de la API de WAHA (WAHA_API_KEY de su contenedor). Sin ella WAHA no contesta. */
   claveWaha: string;
   permitidos: string[];
+  pausaSegundos?: number;
   aceptadoEn: number;
 }
 
@@ -111,7 +112,8 @@ function valida(datos: unknown): ConfigModoPrueba | null {
   const permitidos = Array.isArray(d.permitidos) ? d.permitidos.filter((p): p is string => typeof p === "string" && /^\d{6,15}$/.test(p)) : [];
   // Un archivo de antes de WAHA no tiene clave: la pone asegurarClaveWaha() al preparar.
   const claveWaha = typeof d.claveWaha === "string" && /^[A-Za-z0-9_-]{32,}$/.test(d.claveWaha) ? d.claveWaha : "";
-  return { version: 1, modo: "prueba", secreto: d.secreto, claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : claveWaha, permitidos, aceptadoEn: typeof d.aceptadoEn === "number" ? d.aceptadoEn : 0 };
+  const pausa = typeof d.pausaSegundos === "number" && [2,4,6,8].includes(d.pausaSegundos) ? {pausaSegundos:d.pausaSegundos} : {};
+  return { ...pausa, version: 1, modo: "prueba", secreto: d.secreto, claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : claveWaha, permitidos, aceptadoEn: typeof d.aceptadoEn === "number" ? d.aceptadoEn : 0 };
 }
 
 /** La configuración del modo prueba, o null si no está elegido. Nunca lanza. */
@@ -165,6 +167,7 @@ export function activarModoPrueba(ahora = Date.now()): ConfigModoPrueba {
     secreto: antes?.secreto ?? nuevaClave(),
     claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : antes?.claveWaha || nuevaClave(),
     permitidos: antes?.permitidos ?? [],
+    ...(antes?.pausaSegundos ? {pausaSegundos:antes.pausaSegundos} : {}),
     aceptadoEn: ahora,
   });
 }
@@ -174,6 +177,12 @@ export function asegurarClaveWaha(): string {
   const actual = leerModoPrueba();
   if (!actual) throw new Error("WhatsApp por QR (WAHA) no está elegido");
   return actual.claveWaha || escribir({ ...actual, claveWaha: nuevaClave() }).claveWaha;
+}
+
+export function guardarPausa(pausaSegundos: number) {
+  const actual = leerModoPrueba();
+  if (!actual || ![2,4,6,8].includes(pausaSegundos)) throw new Error("Pausa no válida");
+  escribir({...actual, pausaSegundos});
 }
 
 export function guardarPermitidos(numeros: string[]): ConfigModoPrueba {

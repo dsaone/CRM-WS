@@ -1,3 +1,4 @@
+import { leerModoPrueba } from "./modo-prueba";
 import { randomUUID } from "node:crypto";
 import { registrarMensaje } from "./bd";
 import { logError } from "./log";
@@ -8,6 +9,8 @@ import type { Entrante, Lote } from "./tipos";
 // cargar este módulo varias veces, una por cada ruta, y todas tienen que ver el mismo buzón.
 
 const SILENCIO_MS = 1_500;
+// El puente identifica sus mensajes con este prefijo, incluso al usar @lid.
+const silencioQr = () => (leerModoPrueba()?.pausaSegundos ?? 4) * 1000;
 const MENSAJE_VIEJO_MS = 120_000;
 
 export interface Ejecucion {
@@ -56,7 +59,7 @@ class Buzon {
     if (hilo.ejecucion && !hilo.ejecucion.enviando) hilo.ejecucion.controlador.abort();
 
     clearTimeout(hilo.temporizador);
-    hilo.temporizador = setTimeout(() => this.cerrarLote(telefono, procesar), SILENCIO_MS);
+    hilo.temporizador = setTimeout(() => this.cerrarLote(telefono, procesar), mensaje.wamid.startsWith("wamid.prueba.") ? silencioQr() : SILENCIO_MS);
     return true;
   }
 

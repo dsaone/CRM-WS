@@ -368,26 +368,76 @@ export async function crearConexionWaha(eventos, o) {
     return datos.length > 0 && datos.length <= MAXIMO_AUDIO ? datos : null;
   }
 
+  // Un solo estado global y un indicador por conversación. Las señales se
+  // ordenan para que una pausa antigua no cancele otro turno.
+  const activos = new Map();
+  let cola = Promise.resolve();
+  const chatPara = telefono => telefono === miNumero() && yo?.id ? yo.id : (chatDe.get(unificar(telefono)) ?? jidDe(telefono));
+  const indicar = (ruta, cuerpo) => api("POST", ruta, cuerpo, 1800).catch(() => undefined);
+  const presencia = (presence, chatId) => indicar(`/api/${SESION}/presence`, {presence, chatId});
+  function actividad(chatId, estado, turno, ids = []) {
+    const anterior = activos.get(chatId);
+    if (estado === "paused" && (!anterior || anterior.turno !== turno)) return Promise.resolve();
+    if (anterior) clearTimeout(anterior.reloj);
+    if (estado === "paused") activos.delete(chatId);
+    else {
+      const reloj = setTimeout(() => actividad(chatId, "paused", turno), 12000);
+      reloj.unref?.();
+      activos.set(chatId, {turno, reloj});
+    }
+    const primero = !anterior && activos.size === 1;
+    cola = cola.then(async () => {
+      if (estado === "paused") {
+        await indicar("/api/stopTyping", {session: SESION, chatId});
+        if (!activos.size) await presencia("offline");
+        return;
+      }
+      if (primero) await presencia("online");
+      const messageIds = ids.map(id => pasados.get(id)).filter(m => m?.chat === chatId).map(m => m.serializado);
+      if (messageIds.length) await indicar("/api/sendSeen", { session: SESION, chatId, messageIds });
+      if (activos.get(chatId)?.turno !== turno) return;
+      if (estado === "typing") await indicar("/api/startTyping", { session: SESION, chatId });
+      if (estado === "recording") await presencia("recording", chatId);
+    }).catch(() => undefined);
+    return cola;
+  }
+
+  function fin(chatId) {
+    const actual = activos.get(chatId);
+    if (actual) void actividad(chatId, "paused", actual.turno);
+  }
+
+  function recordarEnvio(datos) {
+    const id = idCorto(datos?.id) ?? idCorto(datos?.key?.id) ?? `${Date.now()}`;
+    enviadosPorMi.add(id);
+    if (enviadosPorMi.size > MAXIMO_PASADOS) enviadosPorMi.delete(enviadosPorMi.values().next().value);
+    return id;
+  }
+
   conectarWs();
 
   return {
+    actividad(telefono, estado, turno, ids) {
+      return actividad(chatPara(telefono), estado, turno, ids);
+    },
+    async voz(telefono, datos, mime) {
+      const chatId = chatPara(telefono);
+      const file = { data: datos, mimetype: mime, filename: "voz." + mime.split("/")[1] };
+      try {
+        return recordarEnvio(await apiBien("POST", "/api/sendVoice", {session: SESION, chatId, file, convert: true}, TIEMPO_ENVIO_MS));
+      } finally { fin(chatId); }
+    },
     async enviar(telefono, texto) {
-      const chatId = telefono === miNumero() && yo?.id ? yo.id : (chatDe.get(unificar(telefono)) ?? jidDe(telefono));
-      const datos = await apiBien("POST", "/api/sendText", { session: SESION, chatId, text: texto, linkPreview: false }, TIEMPO_ENVIO_MS);
-      const id = idCorto(datos?.id) ?? idCorto(datos?.key?.id) ?? `${Date.now()}`;
-      enviadosPorMi.add(id);
-      if (enviadosPorMi.size > MAXIMO_PASADOS) enviadosPorMi.delete(enviadosPorMi.values().next().value);
-      // Deja de «escribir…» y vuelve a no estar «en línea», para que el móvil siga avisando.
-      void api("POST", "/api/stopTyping", { session: SESION, chatId })
-        .then(() => api("POST", `/api/${SESION}/presence`, { presence: "offline" }))
-        .catch(() => undefined);
-      return id;
+      const chatId = chatPara(telefono);
+      try {
+        return recordarEnvio(await apiBien("POST", "/api/sendText", {session: SESION, chatId, text: texto, linkPreview: false}, TIEMPO_ENVIO_MS));
+      } finally { fin(chatId); }
     },
     async leer(id, escribiendo) {
       const recuerdo = pasados.get(id);
       if (!recuerdo) return;
+      if (escribiendo) return actividad(recuerdo.chat, "typing", id, [id]);
       await api("POST", "/api/sendSeen", { session: SESION, chatId: recuerdo.chat, messageIds: [recuerdo.serializado] }).catch(() => undefined);
-      if (escribiendo) await api("POST", "/api/startTyping", { session: SESION, chatId: recuerdo.chat }).catch(() => undefined);
     },
     mimeDe(id) {
       return pasados.get(id)?.audio?.mime ?? null;
@@ -400,6 +450,7 @@ export async function crearConexionWaha(eventos, o) {
     },
     async cerrarSesion() {
       parando = true;
+      for (const chat of activos.keys()) fin(chat);
       // Cierra la sesión de verdad (WhatsApp quita el dispositivo de la lista del móvil) y borra
       // sus datos en WAHA. La próxima vez se crea de cero y sale un QR nuevo.
       await api("POST", `/api/sessions/${SESION}/logout`).catch(() => undefined);
@@ -409,6 +460,7 @@ export async function crearConexionWaha(eventos, o) {
     },
     async parar() {
       parando = true;
+      for (const chat of activos.keys()) fin(chat);
       for (const reloj of relojes) clearTimeout(reloj);
       relojes.clear();
       try {

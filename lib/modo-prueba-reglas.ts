@@ -15,6 +15,7 @@ export interface EstadoModoPrueba {
   ok: true;
   activo: boolean;
   gestionada?: boolean;
+  pausaSegundos?: number;
   /**
    * Docker y WAHA en este ordenador. «sin-docker»: Docker no está instalado; «docker-parado»: está
    * pero cerrado; «instalando»: descargando WAHA o arrancando su contenedor (`paso` dice qué);

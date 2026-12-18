@@ -29,6 +29,8 @@ const REINTENTO_WEBHOOK_MS = 2_000;
 /**
  * @typedef {{ fase: "conectando" | "qr" | "conectado" | "parado" | "error", qr: string | null, numero: string | null, error: string | null }} EstadoPuente
  * @typedef {{
+ *   actividad?(telefono: string, estado: string, turno: string, ids: string[]): Promise<void>,
+ *   voz?(telefono: string, datos: string, mime: string): Promise<string>,
  *   enviar(telefono: string, texto: string): Promise<string>,
  *   leer(id: string, escribiendo: boolean): Promise<void>,
  *   descargar(id: string): Promise<{ datos: Buffer, mime: string } | null>,
@@ -142,6 +144,21 @@ export async function arrancarNucleo(o) {
       const ruta = (req.url ?? "/").split("?")[0];
 
       if (req.method === "GET" && ruta === "/estado") return json(200, estado);
+
+      if (req.method === "POST" && (ruta === "/graph/actividad" || ruta === "/graph/voz")) {
+        const d = await leerCuerpo();
+        if (!d || typeof d.telefono !== "string" || !/^\d{6,16}$/.test(d.telefono) || !estaPermitido(d.telefono, permitidos())) return json(403, errorGraph(NO_PERMITIDO));
+        if (estado.fase !== "conectado") return json(503, errorGraph("Sin conexión"));
+        if (ruta === "/graph/actividad") {
+          if (!["abrir","typing","recording","paused"].includes(d.estado) || typeof d.turno !== "string" || d.turno.length > 80) return json(400, {});
+          const ids = Array.isArray(d.ids) ? d.ids.slice(-50).map(idDeWamid).filter(Boolean) : [];
+          await conexion.actividad?.(d.telefono, d.estado, d.turno, ids);
+          return json(200, {ok:true});
+        }
+        if (!conexion.voz || !["audio/webm","audio/ogg","audio/mp4"].includes(d.mime) || typeof d.datos !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(d.datos)) return json(400, {});
+        const id = await conexion.voz(d.telefono, d.datos, d.mime).catch(() => null);
+        return id ? json(200, { id: wamidDe(id) }) : json(502, errorGraph("WAHA no confirmó el audio"));
+      }
 
       if (req.method === "POST" && /^\/graph\/[^/]+\/messages$/.test(ruta)) {
         const cuerpo = await leerCuerpo();
