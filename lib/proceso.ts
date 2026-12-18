@@ -18,7 +18,7 @@ import { explicar, explicarClaude, type ErrorExplicado } from "./errores";
 import { avisarLlegada, avisarLlegadaFallida, marcarEscribiendo } from "./eventos";
 import { esMensajeDeLaWeb, fuenteDeReferido, FUENTE_WEB } from "./fuente";
 import { log, logAviso, logError, recortar } from "./log";
-import { conPresentacion, crearLead, enmascararTelefono, idDeLead, necesitaPresentacion, pideBaja, pideBorrarDatos } from "./negocio";
+import { conPresentacion, crearLead, enmascararTelefono, idDeLead, necesitaPresentacion, nombreDePresentacion, pideBaja, pideBorrarDatos } from "./negocio";
 import { detectarSpam } from "./spam";
 import type { Entrante, Lead, Lote, Mensaje, Mutacion } from "./tipos";
 import { transcribir } from "./transcripcion";
@@ -157,6 +157,12 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const ultimo = lote.mensajes[lote.mensajes.length - 1];
     const previo = await leerLead(leadId);
     const nuevo = !previo;
+    const nombreInicial = primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo);
+    const textoNuevo = entrantes.filter(e => e.entendido).map(e => e.mensaje.texto).join(" ");
+    const mensajesParaNombre = entrantes.filter((e, i) => e.entendido && lote.mensajes[i].tipo !== "imagen");
+    const declaracion = previo?.estado === "spam" || pideBorrarDatos(textoNuevo) || pideBaja(textoNuevo)
+      ? undefined
+      : mensajesParaNombre.map(({ mensaje }) => ({ id: mensaje.id, nombre: nombreDePresentacion(mensaje.texto) })).findLast(d => d.nombre);
 
     const entrada: Mutacion[] = [];
     if (!previo) {
@@ -169,14 +175,17 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
           telefono: lote.telefono,
           perfilId: perfil.id,
           perfilNombre: config.negocio.nombre,
-          nombre: primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo),
+          nombre: nombreInicial,
           origen: "whatsapp",
           creadoEn: primero.ts,
           ...(fuente ? { fuente } : {}),
         }),
       });
     }
-    for (const { mensaje } of entrantes) entrada.push({ t: "mensaje", leadId, mensaje });
+    for (const { mensaje } of entrantes) {
+      const nombre = declaracion?.id === mensaje.id ? declaracion.nombre : undefined;
+      entrada.push({ t: "mensaje", leadId, mensaje, ...(nombre ? { nombreDeclarado: { nombre, anterior: previo?.nombre ?? nombreInicial } } : {}) });
+    }
     if (!previo || previo.estado === "nuevo" || previo.estado === "conversacion") {
       entrada.push({ t: "estado", leadId, estado: "conversacion", ts: ultimo.ts });
     }
@@ -187,18 +196,13 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     // El cronómetro del panel cuenta desde que llegó el webhook, no desde que se cerró el lote.
     if (nuevo) {
-      const nombre = primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo);
-      avisarLlegada({ leadId, nombre: nombreDePila(nombre), canal: "whatsapp", inicio: primero.recibidoEn ?? Date.now() });
+      avisarLlegada({ leadId, nombre: nombreDePila(declaracion?.nombre ?? nombreInicial), canal: "whatsapp", inicio: primero.recibidoEn ?? Date.now() });
     }
 
     // Las tres lecturas a la vez: con la base de datos en Supabase, cada una es un viaje por internet.
     const [leido, recientes, reservas] = await Promise.all([leerLead(leadId), mensajesDeClientesDesde(Date.now() - HORA_MS), leerReservas()]);
     if (!leido || senal.aborted) return;
     let lead: Lead = leido;
-    const textoNuevo = entrantes
-      .filter((e) => e.entendido)
-      .map((e) => e.mensaje.texto)
-      .join(" ");
 
     /** La primera respuesta a un lead de WhatsApp que ha llegado en este lote: lo que tardó en contestar. */
     const respuestaPrimera = (ts: number): Mutacion[] =>
@@ -342,11 +346,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       } else {
         try {
           const tienda = await catalogoTienda();
-          const textoParaNombre = entrantes
-            .filter((e, i) => e.entendido && lote.mensajes[i].tipo !== "imagen")
-            .map(e => e.mensaje.texto)
-            .join("\n");
-          salida = await ejecutarAgente({ ...entradaParaAgente({ perfil, config, lead, reservas, senal }), tienda, textoParaNombre });
+          salida = await ejecutarAgente({
+            ...entradaParaAgente({ perfil, config, lead, reservas, senal }),
+            tienda,
+            textoParaNombre: declaracion ? undefined : mensajesParaNombre.map(e => e.mensaje.texto).join("\n"),
+          });
           texto = salida.texto;
         } catch (error) {
           if (senal.aborted) return;

@@ -191,7 +191,7 @@ export interface Bd {
 
 export type Mutacion =
   | { t: "lead"; lead: Lead }
-  | { t: "mensaje"; leadId: string; mensaje: Mensaje }
+  | { t: "mensaje"; leadId: string; mensaje: Mensaje; nombreDeclarado?: { nombre: string; anterior: string } }
   | { t: "dato"; leadId: string; campo: string; valor: string; ts: number }
   | { t: "estado"; leadId: string; estado: EstadoLead; ts: number; motivo?: string }
   | { t: "huecos"; leadId: string; huecos: Hueco[] }

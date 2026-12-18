@@ -915,6 +915,14 @@ async function registrarActividad(c: Consultas, leadId: string, id: string, text
   await c.ejecutar("INSERT INTO actividad (id, lead_id, texto, ts) VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING", [id, leadId, texto, ts]);
 }
 
+async function actualizarNombreDeclarado(c: Consultas, leadId: string, nombre: string, anterior: string): Promise<void> {
+  const [actual] = await c.filas<{ nombre: string; estado: EstadoLead }>("SELECT nombre, estado FROM leads WHERE id = $1", [leadId]);
+  // Conserva una edición más reciente del equipo y descarta los chats clasificados como spam.
+  if (nombre === anterior || actual?.nombre !== anterior || actual.estado === "spam") return;
+  await editarFicha(c, leadId, { nombre });
+  await registrarActividad(c, leadId, crypto.randomUUID(), "Nombre actualizado a partir de un mensaje del cliente", Date.now());
+}
+
 async function visitaActual(c: Consultas, leadId: string): Promise<string | undefined> {
   const [fila] = await c.filas<{ texto: string }>("SELECT texto FROM visitas WHERE lead_id = $1", [leadId]);
   return fila?.texto;
@@ -1095,6 +1103,10 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
   if (m.t === "mensaje") {
     if (await insertarMensaje(c, leadId, m.mensaje)) {
       await c.ejecutar("UPDATE leads SET actualizado_en = $1 WHERE id = $2", [m.mensaje.ts, leadId]);
+      if (m.mensaje.de === "cliente" && m.nombreDeclarado) {
+        const { nombre, anterior } = m.nombreDeclarado;
+        await actualizarNombreDeclarado(c, leadId, nombre, anterior);
+      }
     }
   } else if (m.t === "dato") {
     await c.ejecutar(
@@ -1104,13 +1116,12 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
   } else if (m.t === "huecos") {
     await c.ejecutar("UPDATE leads SET huecos_ofrecidos = $1::text::jsonb WHERE id = $2", [json(m.huecos), leadId]);
   } else if (m.t === "ficha") {
-    if (m.nombreAnterior !== undefined) {
-      const [actual] = await c.filas<{ nombre: string }>("SELECT nombre FROM leads WHERE id = $1", [leadId]);
-      if (actual?.nombre !== m.nombreAnterior) return; // El equipo lo cambió mientras respondía el asistente.
+    if (m.nombreAnterior !== undefined && m.cambios.nombre !== undefined) {
+      await actualizarNombreDeclarado(c, leadId, m.cambios.nombre, m.nombreAnterior);
+    } else {
+      await editarFicha(c, leadId, m.cambios);
+      await registrarActividad(c, leadId, crypto.randomUUID(), textoFicha(m.cambios), Date.now());
     }
-    await editarFicha(c, leadId, m.cambios);
-    await registrarActividad(c, leadId, crypto.randomUUID(),
-      m.nombreAnterior !== undefined ? "El asistente actualizó el nombre del cliente" : textoFicha(m.cambios), Date.now());
   } else if (m.t === "cancelar") {
     const anterior = await visitaActual(c, leadId);
     await c.ejecutar("DELETE FROM visitas WHERE lead_id = $1", [leadId]);

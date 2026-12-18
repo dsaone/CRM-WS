@@ -153,6 +153,23 @@ function limpiar(valor: string): string {
   return valor.replace(/\s+/g, " ").trim();
 }
 
+export function normalizarNombreCompleto(nombre: string): string | undefined {
+  const limpio = limpiar(nombre.normalize("NFC"));
+  const partes = limpio.split(" ");
+  const palabra = /^[\p{L}\p{M}]+(?:['’.-][\p{L}\p{M}]+)*\.?$/u;
+  if (limpio.length > LARGO_FICHA.nombre || partes.length < 2 || partes.some(p => !palabra.test(p))) return;
+  return limpio;
+}
+
+/** Lee presentaciones explícitas. Un nombre mencionado por sí solo necesita entender el diálogo. */
+export function nombreDePresentacion(texto: string): string | undefined {
+  const presentacion = /(?:^|[.!?][ \t]+)[ \t]*(?:[¡¿]?hola[ \t]*[,!][ \t]*)?(?:me llamo|mi nombre(?: completo| y apellido)? es)[ \t]+([^,\r\n;!?]+?)(?=[,;!?]|\.(?:\s|$)|[ \t]*$)/imu;
+  const declarado = presentacion.exec(texto)?.[1];
+  const nombre = declarado && normalizarNombreCompleto(declarado);
+  if (!nombre || /\b(?:soy|y|pero|quiero|busco|necesito|porque|para|desde|tengo)\b/i.test(nombre)) return;
+  return nombre;
+}
+
 /**
  * Revisa lo que llega de la ficha y se queda con lo que cambia de verdad. Un campo vacío se
  * borra. El teléfono no está: forma parte del id del lead. La etapa y la visita tienen sus reglas.

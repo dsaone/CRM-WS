@@ -224,6 +224,19 @@ describe("mutaciones", () => {
 });
 
 describe("ficha editada a mano", () => {
+  it("renombra al recibir la presentación y un duplicado no vuelve a cambiar el nombre", async () => {
+    await guardarMutaciones([{ t: "lead", lead: { ...base, estado: "persona" } }]);
+    const presentacion = {
+      t: "mensaje", leadId: base.id, mensaje: { ...mensaje, texto: "Mi nombre es Ana Díaz" },
+      nombreDeclarado: { nombre: "Ana Díaz", anterior: base.nombre },
+    } as const;
+    await guardarMutaciones([presentacion]);
+    expect(await leerLead(base.id)).toMatchObject({ nombre: "Ana Díaz", estado: "persona", telefono: base.telefono });
+    // Incluso si el equipo vuelve a poner el alias original, un reintento sigue siendo un duplicado.
+    await guardarMutaciones([{ t: "ficha", leadId: base.id, cambios: { nombre: base.nombre } }, presentacion]);
+    expect(await leerLead(base.id)).toMatchObject({ nombre: base.nombre });
+  });
+
   it("actualiza el nombre declarado sin pisar una edición más reciente del equipo", async () => {
     await guardarMutaciones([{ t: "lead", lead: base }]);
     await guardarMutaciones([{ t: "ficha", leadId: base.id, cambios: { nombre: "Lucía Pérez" }, nombreAnterior: base.nombre }]);

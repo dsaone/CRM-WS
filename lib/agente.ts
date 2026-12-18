@@ -13,6 +13,7 @@ import {
   leerFichas,
   lugarDeZona,
   nombreDeDato,
+  normalizarNombreCompleto,
   normalizarHistorial,
   paseObligado,
   revisarRespuesta,
@@ -85,10 +86,8 @@ function nombreSeguro(nombre: string): string {
 }
 
 function nombreDeclarado(nombre: string, texto: string): string | undefined {
-  const limpio = nombre.normalize("NFC").trim().replace(/\s+/g, " ");
-  const palabra = /^[\p{L}\p{M}]+(?:['’\-.][\p{L}\p{M}]+)*\.?$/u;
-  const partes = limpio.split(" ");
-  if (partes.length < 2 || partes.some(p => !palabra.test(p))) return;
+  const limpio = normalizarNombreCompleto(nombre);
+  if (!limpio) return;
   const literal = limpio.replace(/\./g, "\\.");
   const completo = new RegExp("(^|[^\\p{L}\\p{M}\\p{N}_'’-])" + literal + "(?=$|[^\\p{L}\\p{M}\\p{N}_'’-])", "iu");
   if (completo.test(texto.normalize("NFC").replace(/\s+/g, " "))) return limpio;

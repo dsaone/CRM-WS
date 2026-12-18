@@ -22,7 +22,10 @@ function aplicar(m: Mutacion): void {
   const leadId = m.t === "reserva" ? m.reserva.leadId : m.leadId;
   const lead = bd.leads.get(leadId);
   if (!lead) return;
-  if (m.t === "mensaje" && !lead.mensajes.some((x) => x.id === m.mensaje.id)) lead.mensajes.push(structuredClone(m.mensaje));
+  if (m.t === "mensaje" && !lead.mensajes.some((x) => x.id === m.mensaje.id)) {
+    lead.mensajes.push(structuredClone(m.mensaje));
+    if (m.nombreDeclarado && lead.nombre === m.nombreDeclarado.anterior) lead.nombre = m.nombreDeclarado.nombre;
+  }
   else if (m.t === "estado" && lead.estado !== "persona") {
     lead.estado = m.estado;
     if (m.motivo && m.estado === "persona") lead.motivoPersona = m.motivo;
@@ -156,6 +159,35 @@ afterEach(() => vi.restoreAllMocks());
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it.each(["persona", "pausa"] as const)("guarda el nombre explícito aunque el asistente no responda (%s)", async modo => {
+    const estado = modo === "persona" ? "persona" : "conversacion";
+    existente({ estado, nombre: "ExFo99" });
+    vi.mocked(configuracionActiva).mockImplementation(async () => configuracion(modo !== "pausa"));
+    await procesar(lote("Mi nombre es Andrés Salcedo", { wamid: "wamid.prueba.nombre" }));
+    expect(leadGuardado()).toMatchObject({ nombre: "Andrés Salcedo", estado, telefono: TELEFONO });
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    expect(enviarTexto).not.toHaveBeenCalled();
+  });
+
+  it("conserva la presentación aunque falle el modelo", async () => {
+    existente({ nombre: "ExFo99" });
+    vi.mocked(ejecutarAgente).mockRejectedValueOnce(new Error("Sin proveedor"));
+    await procesar(lote("Hola, me llamo Sofía de la Cruz. ¿Tienen computadoras?"));
+    expect(leadGuardado()?.nombre).toBe("Sofía de la Cruz");
+    expect(vi.mocked(ejecutarAgente).mock.calls[0][0].lead.nombre).toBe("Sofía de la Cruz");
+  });
+
+  it.each([
+    ["Mi hermano se llama Juan Pérez", "texto"],
+    ["Me llamo Juan", "texto"],
+    ["Mi nombre es Juan Pérez", "imagen"],
+    ["Mi nombre es Juan Pérez. Borra mis datos", "texto"],
+  ] as const)("no usa nombres de terceros, incompletos, adjuntos ni solicitudes de borrado (%s)", async (texto, tipo) => {
+    existente({ estado: "persona", nombre: "ExFo99" });
+    await procesar(lote(texto, { tipo }));
+    expect(leadGuardado()?.nombre).toBe("ExFo99");
+  });
+
   it("varía las bienvenidas de WAHA, mantiene la identificación y continúa el hilo", async () => {
     for (let i=0;i<5;i++) {
       bd.leads.clear();
