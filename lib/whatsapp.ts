@@ -17,6 +17,7 @@ export class ErrorWhatsApp extends Error {
     mensaje: string,
     readonly codigo?: number,
     tituloMeta?: string,
+    readonly rechazoConfirmado = false,
   ) {
     super(mensaje);
     this.explicado = explicarMeta(codigo, tituloMeta);
@@ -53,7 +54,11 @@ async function llamarMensajes(cuerpo: object): Promise<{ messages?: { id: string
     const codigo = typeof datos?.error?.code === "number" ? (datos.error.code as number) : undefined;
     const tituloMeta: string = datos?.error?.message ?? `Meta respondió ${respuesta.status}`;
     const e = explicarMeta(codigo, tituloMeta);
-    throw new ErrorWhatsApp(`${e.titulo}. ${e.solucion}`, codigo, tituloMeta);
+    const esPuente = !!destinoModoPrueba();
+    const rechazoConfirmado = esPuente
+      ? datos?.error?.rechazoConfirmado === true
+      : [400, 401, 403, 404, 422, 429].includes(respuesta.status) && typeof codigo === "number";
+    throw new ErrorWhatsApp(`${e.titulo}. ${e.solucion}`, codigo, tituloMeta, rechazoConfirmado);
   }
   return datos;
 }

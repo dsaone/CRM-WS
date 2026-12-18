@@ -71,6 +71,27 @@ export async function crearConexionWaha(eventos, o) {
   const chatDe = new Map();
   /** @lid → teléfono, para no preguntar cada vez. */
   const lids = new Map();
+  const lidNormalizado = jid => esLid(jid) ? jid.split("@")[0].split(":")[0] + "@lid" : null;
+  let mapaPermitidos = { lista: "", hasta: 0, promesa: Promise.resolve(new Map()) };
+
+  function lidsPermitidos() {
+    const numeros = [...new Set((eventos.permitidos?.() ?? []).map(unificar))].filter(Boolean);
+    const lista = numeros.join(",");
+    if (mapaPermitidos.lista === lista && mapaPermitidos.hasta > Date.now()) return mapaPermitidos.promesa;
+    const promesa = (async () => {
+      const mapa = new Map();
+      for (let i = 0; i < numeros.length; i += 5) {
+        await Promise.all(numeros.slice(i, i + 5).map(async telefono => {
+          const r = await api("GET", `/api/${SESION}/lids/pn/${encodeURIComponent(jidDe(telefono))}`, undefined, 1500).catch(() => null);
+          const lid = lidNormalizado(r?.datos?.lid);
+          if (lid && unificar(telefonoDeJid(r.datos.pn)) === telefono) mapa.set(lid, telefono);
+        }));
+      }
+      return mapa;
+    })();
+    mapaPermitidos = { lista, hasta: Date.now() + 60_000, promesa };
+    return promesa;
+  }
 
   let parando = false;
   let ws = null;
@@ -305,7 +326,8 @@ export async function crearConexionWaha(eventos, o) {
     const directo = telefonoDeJid(chat);
     if (directo) return directo;
     if (!esLid(chat)) return null;
-    if (lids.has(chat)) return lids.get(chat);
+    const lid = lidNormalizado(chat);
+    if (lids.has(lid)) return lids.get(lid);
     const d = m._data ?? {};
     const alternativos = [d.Info?.SenderAlt, d.Info?.ChatAlt, d.key?.remoteJidAlt, d.key?.senderPn, d.Info?.Sender && !esLid(d.Info.Sender) ? d.Info.Sender : null];
     let telefono = alternativos.map((j) => (typeof j === "string" ? telefonoDeJid(j) : null)).find(Boolean) ?? null;
@@ -314,7 +336,9 @@ export async function crearConexionWaha(eventos, o) {
       const r = await api("GET", `/api/${SESION}/lids/${encodeURIComponent(numero)}`).catch(() => null);
       telefono = typeof r?.datos?.pn === "string" ? telefonoDeJid(r.datos.pn) : null;
     }
-    if (telefono) lids.set(chat, telefono);
+    if (telefono && unificar(telefono) === unificar(miNumero())) telefono = null;
+    if (!telefono) telefono = (await lidsPermitidos()).get(lid) ?? null;
+    if (telefono) lids.set(lid, telefono);
     return telefono;
   }
 
@@ -322,15 +346,18 @@ export async function crearConexionWaha(eventos, o) {
     if (parando || !m || typeof m !== "object") return;
     try {
       if (me && typeof me === "object" && me.id) yo = { id: me.id, lid: me.lid };
-      const chat = m.from;
+      const chat = m.from ?? m.chatId;
       if (jidIgnorado(chat) || m.isGroupStatus) return;
+      if (m.from !== chat) m = { ...m, from: chat };
       const id = idCorto(m.id);
       if (!id || enviadosPorMi.has(id)) return;
       if (Number(m.timestamp) > 0 && Number(m.timestamp) < inicio - MARGEN_INICIO_S) return;
       // Lo que escribes tú solo cuenta en tu chat contigo mismo; lo que manda el CRM, nunca.
       if (m.fromMe && (!esMiChat(chat) || m.source === "api")) return;
+      eventos.registrar?.("eventos");
       const telefono = m.fromMe ? miNumero() : await telefonoDe(m);
       if (!telefono) {
+        eventos.registrar?.("sinNumero");
         if (esLid(chat)) o.log("Ha llegado un mensaje de un contacto sin teléfono visible (@lid): no se puede mirar la lista y no se contesta");
         return;
       }
@@ -417,6 +444,7 @@ export async function crearConexionWaha(eventos, o) {
   conectarWs();
 
   return {
+    flujoAbierto() { return ws?.readyState === 1; },
     recuperar(telefono, mensajes) {
       const numero = unificar(telefono);
       if (!chatDe.has(numero) && mensajes.length) chatDe.set(numero, mensajes.at(-1).chat);
@@ -439,7 +467,13 @@ export async function crearConexionWaha(eventos, o) {
     async enviar(telefono, texto) {
       const chatId = chatPara(telefono);
       try {
-        return recordarEnvio(await apiBien("POST", "/api/sendText", {session: SESION, chatId, text: texto, linkPreview: false}, TIEMPO_ENVIO_MS));
+        const r = await api("POST", "/api/sendText", {session: SESION, chatId, text: texto, linkPreview: false}, TIEMPO_ENVIO_MS);
+        if (r.status < 200 || r.status >= 300) {
+          const rechazoConfirmado = [400, 401, 403, 404, 422, 429].includes(r.status);
+          throw Object.assign(new Error("WAHA respondió " + r.status), { rechazoConfirmado });
+        }
+        if (!idCorto(r.datos?.id) && !idCorto(r.datos?.key?.id)) throw new Error("WAHA respondió sin ID de mensaje");
+        return recordarEnvio(r.datos);
       } finally { fin(chatId); }
     },
     async leer(id, escribiendo) {

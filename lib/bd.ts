@@ -149,6 +149,7 @@ const ESQUEMA = [
   "ALTER TABLE leads ADD CONSTRAINT leads_origen_check CHECK (origen IN ('formulario', 'whatsapp', 'prueba', 'manual'))",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS entrega text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS fallo text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reintento text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS plantilla_nombre text",
   "CREATE INDEX IF NOT EXISTS mensajes_por_id ON mensajes (id)",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS configuracion jsonb NOT NULL DEFAULT '{}'",
@@ -207,6 +208,7 @@ interface FilaMensaje {
   manual: boolean;
   entrega: EstadoEntrega | null;
   fallo: string | null;
+  reintento: Mensaje["reintento"] | null;
   plantilla_nombre: string | null;
 }
 
@@ -365,6 +367,7 @@ function aMensaje(f: FilaMensaje): Mensaje {
     ...(f.manual ? { manual: true } : {}),
     ...(f.entrega ? { entrega: f.entrega } : {}),
     ...(f.fallo ? { fallo: f.fallo } : {}),
+    ...(f.reintento ? { reintento: f.reintento } : {}),
     ...(f.plantilla_nombre ? { nombrePlantilla: f.plantilla_nombre } : {}),
   };
 }
@@ -1166,9 +1169,9 @@ export async function guardarMutaciones(mutaciones: Mutacion[]): Promise<void> {
 }
 
 /** Lo que Meta dice de cada mensaje enviado. Solo avanza: un «entregado» que llega tras «leído» no cuenta. */
-const RANGO_ENTREGA: Record<EstadoEntrega, number> = { enviado: 1, entregado: 2, leido: 3, fallido: 4 };
+const RANGO_ENTREGA: Record<EstadoEntrega, number> = { enviado: 1, fallido: 2, entregado: 3, leido: 4 };
 const rangoSql = (columna: string) =>
-  `CASE ${columna} WHEN 'enviado' THEN 1 WHEN 'entregado' THEN 2 WHEN 'leido' THEN 3 WHEN 'fallido' THEN 4 ELSE 0 END`;
+  `CASE ${columna} WHEN 'enviado' THEN 1 WHEN 'fallido' THEN 2 WHEN 'entregado' THEN 3 WHEN 'leido' THEN 4 ELSE 0 END`;
 
 /** Devuelve cuántos mensajes han cambiado. Un id que no es de un mensaje nuestro no hace nada. */
 export async function actualizarEntregas(cambios: CambioEntrega[]): Promise<number> {
@@ -1196,6 +1199,37 @@ export async function actualizarEntregas(cambios: CambioEntrega[]): Promise<numb
   );
   if (cambiados > 0) avisarCambio("leads");
   return cambiados;
+}
+
+/** Reserva un único intento en disco. La verificación y la reserva forman una escritura atómica. */
+export async function reservarReintento(leadId: string, mensajeId: string): Promise<Mensaje | null> {
+  const [reservado] = await filas<FilaMensaje>(
+    `UPDATE mensajes m SET reintento = 'reservado'
+     FROM leads l WHERE l.id = m.lead_id AND m.lead_id = $1 AND m.id = $2
+       AND l.estado <> 'spam' AND l.silenciado_en IS NULL AND NOT l.ejemplo AND l.origen <> 'prueba'
+       AND m.de = 'agente' AND m.entrega = 'fallido' AND m.reintento IS NULL
+       AND NOT m.audio AND NOT m.plantilla AND NOT m.manual
+       AND NOT EXISTS (
+         SELECT 1 FROM mensajes otro
+         WHERE otro.lead_id = m.lead_id AND (
+           otro.orden > m.orden OR (otro.texto = m.texto AND otro.reintento IN ('reservado', 'incierto'))
+         )
+       )
+     RETURNING m.*`, [leadId, mensajeId],
+  );
+  if (reservado) avisarCambio("leads");
+  return reservado ? aMensaje(reservado) : null;
+}
+
+export async function guardarReintento(leadId: string, mensajeId: string, estado: "enviado" | "rechazado" | "incierto", mensaje?: Mensaje): Promise<void> {
+  await transaccion(async c => {
+    const filas = await c.ejecutar(
+      "UPDATE mensajes SET reintento = $3 WHERE lead_id = $1 AND id = $2 AND reintento = 'reservado'",
+      [leadId, mensajeId, estado],
+    );
+    if (filas && mensaje) await insertarMensaje(c, leadId, mensaje);
+  });
+  avisarCambio("leads");
 }
 
 /** Devuelve false si ese mensaje de Meta ya se había recibido antes. */

@@ -219,6 +219,18 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     expect(llamadasA("/api/sendText")[0].cuerpo).toMatchObject({ chatId: chat });
   });
 
+  it("rescata un @lid mediante el número permitido y cuenta la llegada al CRM", async () => {
+    await vincular();
+    const chat = "999111111111111@lid";
+    waha.lidPorNumero(CLIENTE, chat);
+    entrante(chat, "Mensaje desde un número permitido");
+    await esperarA(() => recibidos.length === 1);
+    expect(JSON.parse(recibidos[0].cuerpo).entry[0].changes[0].value.messages[0]).toMatchObject({ from: CLIENTE, waha: { chat } });
+    expect(await (await pedir("/diagnostico")).json()).toMatchObject({
+      fase: "conectado", flujoAbierto: true, permitidos: 1, recepcion: { eventos: 1, aceptados: 1, sinNumero: 0 },
+    });
+  });
+
   it("@lid: con el teléfono en el mensaje (SenderAlt) o preguntando a WAHA; sin teléfono, no pasa", async () => {
     await vincular();
     entrante("111111111111111@lid", "Hola desde un lid", { _data: { Info: { Chat: "111111111111111@lid", Sender: "111111111111111@lid", SenderAlt: `${CLIENTE}@s.whatsapp.net`, PushName: "Laura" }, Message: { conversation: "Hola desde un lid" } } });

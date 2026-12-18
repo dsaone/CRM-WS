@@ -29,7 +29,7 @@ it("muestra el chat activo, la espera y los fallos reales en orden reciente", ()
     },
   };
   expect(fallosDeRespuesta(bd.leads).map(f => f.id)).toEqual(["entrega", "fallo-modelo-respaldo", "fallo-envio"]);
-  const html = renderToStaticMarkup(createElement(ColaAsistente, { bd, ahora: new Date(10_000), conectado: true }));
+  const html = renderToStaticMarkup(createElement(ColaAsistente, { bd, ahora: new Date(10_000), conectado: true, refrescar: async () => {} }));
   expect(html).toContain("Chat activo");
   expect(html).toContain("Laura");
   expect(html).toContain("Alex");

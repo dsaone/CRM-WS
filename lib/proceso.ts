@@ -176,6 +176,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         const e = error instanceof ErrorWhatsApp ? error.explicado : explicar("desconocido");
         logError(`al contestar a ${lead.nombre}`, error);
         if (nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: e.codigo, texto: e.titulo });
+        if (error instanceof ErrorWhatsApp && error.rechazoConfirmado) {
+          return [{ t: "mensaje", leadId, mensaje: { id: `rechazo-${ultimo.wamid.startsWith("wamid.prueba.") ? "waha" : "meta"}-${lote.loteId}`, de: "agente", texto: final, ts: ts0, entrega: "fallido", fallo: e.titulo } }];
+        }
         return [{ t: "actividad", leadId, id: `fallo-${leadId}-${ts0}`, texto: `No se ha podido contestar: ${e.titulo}`, ts: ts0 }];
       }
     };
@@ -329,7 +332,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       } catch (error) {
         const e = error instanceof ErrorWhatsApp ? error.explicado : explicar("desconocido");
         const ts = Date.now();
-        await guardarMutaciones([{ t: "actividad", leadId, id: `fallo-${leadId}-${ts}`, texto: `No se ha podido contestar: ${e.titulo}`, ts }]);
+        if (error instanceof ErrorWhatsApp && error.rechazoConfirmado && !salida?.mutaciones.length) {
+          await guardarMutaciones([{ t: "mensaje", leadId, mensaje: { id: `rechazo-${ultimo.wamid.startsWith("wamid.prueba.") ? "waha" : "meta"}-${lote.loteId}`, de: "agente", texto, ts, entrega: "fallido", fallo: e.titulo } }]);
+        } else {
+          await guardarMutaciones([{ t: "actividad", leadId, id: `fallo-${leadId}-${ts}`, texto: `No se ha podido contestar: ${e.titulo}`, ts }]);
+        }
         if (nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: e.codigo, texto: e.titulo });
         logError(`al contestar a ${lead.nombre}`, error);
         return;

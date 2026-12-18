@@ -23,6 +23,7 @@ export interface Mensaje {
   entrega?: EstadoEntrega;
   /** Solo con entrega "fallido": el motivo, en español. */
   fallo?: string;
+  reintento?: "reservado" | "enviado" | "rechazado" | "incierto";
   /** Solo plantillas: el nombre en Meta («solicitud_general», «retomar_conversacion»). */
   nombrePlantilla?: string;
 }

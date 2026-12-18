@@ -7,6 +7,7 @@ import { fallosDeRespuesta } from "@/lib/cola-panel";
 import { duracion } from "@/lib/inicio";
 import { idDeLead } from "@/lib/negocio";
 import type { Bd } from "@/lib/tipos";
+import { confirmar } from "./confirmaciones";
 import { abrirCliente } from "./navegacion";
 import { useNegocio } from "./negocio";
 
@@ -46,10 +47,31 @@ function Chat({ chat, bd, ahora, nota }: { chat: ChatEnCola; bd: Bd; ahora: Date
   );
 }
 
-export function ColaAsistente({ bd, ahora, conectado }: { bd: Bd; ahora: Date; conectado: boolean }) {
+export function ColaAsistente({ bd, ahora, conectado, refrescar }: { bd: Bd; ahora: Date; conectado: boolean; refrescar: () => Promise<void> }) {
   const { cfg, formato } = useNegocio();
   const fallos = useMemo(() => fallosDeRespuesta(bd.leads), [bd.leads]);
   const [limiteFallos, setLimiteFallos] = useState(8);
+  const [reintentando, setReintentando] = useState<string | null>(null);
+
+  async function reintentar(leadId: string, mensajeId: string) {
+    if (reintentando) return;
+    setReintentando(mensajeId);
+    try {
+      const r = await fetch("/api/reintentar-respuesta", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ leadId, mensajeId }),
+      });
+      const resultado = await r.json();
+      if (!r.ok) throw new Error(resultado.error || "No se pudo confirmar el reintento");
+      confirmar("Respuesta enviada");
+    } catch (e) {
+      confirmar(e instanceof Error ? e.message : "No se pudo confirmar el reintento", { tono: "error" });
+    } finally {
+      await refrescar();
+      setReintentando(null);
+    }
+  }
+
   const activo = bd.cola?.activo ?? null;
   const pendientes = bd.cola?.pendientes ?? [];
   const estado = activo ? "Atendiendo un chat" : cfg.sistema.asistente.activo ? "Sin chat activo" : "Asistente en pausa";
@@ -94,14 +116,28 @@ export function ColaAsistente({ bd, ahora, conectado }: { bd: Bd; ahora: Date; c
             <div className="mt-1 max-h-72 overflow-y-auto">
               <ul className="divide-y divide-linea">
                 {fallos.slice(0, limiteFallos).map(fallo => (
-                  <li key={fallo.leadId + "/" + fallo.id}>
-                    <Fila leadId={fallo.leadId}>
-                      <span className="min-w-0 flex-1">
-                        <span className="block break-words font-medium">{fallo.nombre}</span>
-                        <span className="block break-words text-xs text-error-texto">{fallo.texto}</span>
-                        <time className="block text-xs text-secundario" dateTime={new Date(fallo.ts).toISOString()}>{formato.fechaHora(fallo.ts)}</time>
-                      </span>
-                    </Fila>
+                  <li key={fallo.leadId + "/" + fallo.id} className="flex flex-wrap items-center gap-x-1 sm:flex-nowrap">
+                    <div className="min-w-0 flex-1">
+                      <Fila leadId={fallo.leadId}>
+                        <span className="min-w-0 flex-1">
+                          <span className="block break-words font-medium">{fallo.nombre}</span>
+                          <span className="block break-words text-xs text-error-texto">{fallo.texto}</span>
+                          <time className="block text-xs text-secundario" dateTime={new Date(fallo.ts).toISOString()}>{formato.fechaHora(fallo.ts)}</time>
+                        </span>
+                      </Fila>
+                    </div>
+                    {fallo.reintentable && (
+                      <button type="button" disabled={!conectado || reintentando !== null}
+                        onClick={() => void reintentar(fallo.leadId, fallo.id)}
+                        className="mx-3 mb-2 rounded-lg border border-linea px-3 py-2 text-xs font-medium hover:bg-lienzo disabled:opacity-50 sm:mb-0">
+                        {reintentando === fallo.id ? "Enviando…" : "Reintentar envío"}
+                      </button>
+                    )}
+                    {(fallo.reintento === "reservado" || fallo.reintento === "incierto") && (
+                      <span className="mx-3 text-xs text-atencion-texto">{reintentando === fallo.id ? "Enviando…" : "Envío por verificar"}</span>
+                    )}
+                    {fallo.reintento === "enviado" && <span className="mx-3 text-xs text-secundario">Reintento enviado</span>}
+                    {fallo.reintento === "rechazado" && <span className="mx-3 text-xs text-secundario">Reintento rechazado</span>}
                   </li>
                 ))}
               </ul>

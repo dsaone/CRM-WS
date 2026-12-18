@@ -34,6 +34,7 @@ export async function arrancarWahaFalso(o = {}) {
   const llamadas = [];
   const archivos = new Map();
   const lids = new Map();
+  const lidsPorNumero = new Map();
   const mensajes = new Map();
   const clientes = new Set();
   let siguienteId = 0;
@@ -104,6 +105,11 @@ export async function arrancarWahaFalso(o = {}) {
       return json(201, { id, _data: {} });
     }
     if (["POST /api/sendSeen", "POST /api/startTyping", "POST /api/stopTyping", "POST /api/default/presence"].includes(r)) return json(201, {});
+    const inverso = r.match(/^GET \/api\/default\/lids\/pn\/([^/]+)$/);
+    if (inverso) {
+      const pn = decodeURIComponent(inverso[1]);
+      return json(200, { pn, lid: lidsPorNumero.get(pn) ?? null });
+    }
     const lid = r.match(/^GET \/api\/default\/lids\/([^/]+)$/);
     if (lid) {
       const numero = decodeURIComponent(lid[1]).replace(/@lid$/, "");
@@ -165,6 +171,7 @@ export async function arrancarWahaFalso(o = {}) {
       ponerEstado("WORKING", { id: `${numero}@c.us`, ...(lid ? { lid: `${lid}@lid` } : {}), pushName: "Clínica" });
     },
     estado: ponerEstado,
+    lidPorNumero(numero, lid) { lidsPorNumero.set(numero + "@c.us", lid); },
     lid(numero, telefono) {
       lids.set(String(numero), `${telefono}@c.us`);
     },

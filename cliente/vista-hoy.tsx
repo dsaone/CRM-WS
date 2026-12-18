@@ -405,7 +405,7 @@ export function VistaHoy(props: {
   return (
     <div className="flex w-full flex-col gap-7">
       <PasosPendientes />
-      <ColaAsistente bd={bd} ahora={ahora} conectado={conectado} />
+      <ColaAsistente bd={bd} ahora={ahora} conectado={conectado} refrescar={refrescar} />
       {vacio ? (
         <CrmVacio />
       ) : (

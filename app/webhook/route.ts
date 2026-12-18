@@ -131,6 +131,7 @@ export async function POST(request: Request) {
     }
   }
 
+  let admitidos = 0;
   for (const valor of valores) {
     for (const mensaje of valor?.messages ?? []) {
       if (mensaje.type === "reaction") continue;
@@ -152,11 +153,12 @@ export async function POST(request: Request) {
         ...(prueba && mensaje.waha ? { waha: mensaje.waha } : {}),
       };
       if (await buzon.recibir(entrante, procesarLote)) {
+        admitidos++;
         log(`Mensaje de ${entrante.nombrePerfil || "cliente"}: ${recortar(entrante.texto)}`);
         // Se empieza a transcribir ya, mientras el buzón espera por si llegan más mensajes.
         if (entrante.mediaId && proveedorTranscripcion()) void transcribir(entrante.wamid, entrante.mediaId);
       }
     }
   }
-  return new Response("OK", { status: 200 });
+  return new Response("OK", { status: 200, ...(prueba ? { headers: { "X-CRM-Mensajes-Aceptados": String(admitidos) } } : {}) });
 }

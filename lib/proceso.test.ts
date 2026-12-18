@@ -352,6 +352,17 @@ describe("procesarLote", () => {
     expect(eventos.avisarLlegadaFallida).toHaveBeenCalledWith(expect.objectContaining({ codigo: "meta.numero" }));
   });
 
+  it("un rechazo confirmado conserva el texto de respuesta para un reintento manual", async () => {
+    vi.mocked(ejecutarAgente).mockResolvedValue(respuesta("¿Cuántos metros?"));
+    vi.mocked(enviarTexto).mockRejectedValue(new ErrorWhatsApp("Rechazado", undefined, undefined, true));
+    await procesar(lote("Hola", { wamid: "wamid.prueba.entrada" }));
+    expect(leadGuardado()?.mensajes).toContainEqual(expect.objectContaining({
+      id: expect.stringMatching(/^rechazo-waha-/),
+      entrega: "fallido",
+      texto: PRESENTACION + " ¿Cuántos metros?",
+    }));
+  });
+
   it("msPrimeraRespuesta se guarda una vez y no con la disculpa", async () => {
     await procesar(lote("Hola", { recibidoEn: Date.now() - 4000 }));
     const primeras = mutaciones().filter((m) => m.t === "respuesta");

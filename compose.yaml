@@ -12,6 +12,12 @@ services:
       - datos:/app/datos
       - ajustes:/app/config
       - copias:/app/copias
+    healthcheck:
+      test: ["CMD", "node", "scripts/salud-dokploy.cjs"]
+      interval: 20s
+      timeout: 7s
+      start_period: 30s
+      retries: 3
     networks: [privada, dokploy-network]
     depends_on: [waha]
   waha:

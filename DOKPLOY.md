@@ -14,6 +14,10 @@ La rama `dokploy` parte de `cuentas-Ailink/crm-whatsapp-sin-meta` en `f689f37`. 
 
 El CRM guarda los turnos en PGlite, en el volumen persistente `datos`. Al arrancar recupera los mensajes ya aceptados por su webhook y atiende un chat a la vez. Para WAHA, los turnos recuperados esperan la conexión de la cuenta original. Si se corta el proceso justo al iniciar un envío, la respuesta no se reenvía automáticamente porque WhatsApp pudo haberla recibido. El mensaje original queda en el historial.
 
+## Diagnóstico de recepción
+
+La comprobación de salud del contenedor del CRM registra si el puente WAHA está conectado y si el flujo WebSocket está abierto. Sus contadores indican cuántos eventos se recibieron, cuántos quedaron sin número o fuera de la lista y cuántos aceptó el CRM. El diagnóstico del contenedor solo muestra estados y totales. Los contadores vuelven a cero al reiniciar el puente.
+
 ## Actualizaciones y recuperación
 
 Antes de publicar cambios, ejecuta `pnpm install --frozen-lockfile`, `pnpm exec vitest run lib/acceso.test.ts lib/modo-prueba lib/sesion.test.ts` y `pnpm build`. Revisa el diff, sube el commit y comprueba que Dokploy despliega la misma revisión. Para revertir código usa `git revert` y despliega la nueva revisión.

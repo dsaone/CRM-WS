@@ -38,6 +38,7 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  *   enviar(telefono: string, texto: string): Promise<string>,
  *   leer(id: string, escribiendo: boolean): Promise<void>,
  *   descargar(id: string): Promise<{ datos: Buffer, mime: string } | null>,
+ *   flujoAbierto?(): boolean,
  *   recuperar?(telefono: string, mensajes: { id: string; chat: string; mime?: string }[]): void,
  *   mimeDe(id: string): string | null,
  *   cerrarSesion(): Promise<void>,
@@ -46,6 +47,8 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  * }} Conexion
  * @typedef {{
  *   alCambiar(parcial: Partial<EstadoPuente>): void,
+ *   registrar?(evento: string): void,
+ *   permitidos?(): string[],
  *   alMensaje(m: any, telefono: string | null, nombre: string): Promise<boolean>,
  * }} Eventos
  */
@@ -68,6 +71,11 @@ export async function arrancarNucleo(o) {
   const estado = { fase: "conectando", qr: null, numero: null, error: null };
   const secreto = () => o.leerConfig()?.secreto ?? "";
   const permitidos = () => o.leerConfig()?.permitidos ?? [];
+  const recepcion = { eventos: 0, sinNumero: 0, fueraDeLista: 0, sinContenido: 0, aceptados: 0, rechazados: 0, sinAlta: 0, ultimo: null };
+  function registrar(evento) {
+    if (Object.hasOwn(recepcion, evento) && evento !== "ultimo") recepcion[evento]++;
+    recepcion.ultimo = evento;
+  }
 
   async function pasarAlWebhook(telefono, nombre, mensaje) {
     const cuerpo = JSON.stringify(cuerpoWebhook(telefono, nombre, mensaje));
@@ -88,10 +96,11 @@ export async function arrancarNucleo(o) {
         return enviar();
       });
       if (!r.ok) o.log(`El CRM ha respondido ${r.status} a un mensaje de WhatsApp por QR`);
-      return r.ok;
+      if (r.ok && r.headers.get("X-CRM-Mensajes-Aceptados") === "0") return "sinAlta";
+      return r.ok ? "aceptados" : "rechazados";
     } catch {
       o.log("El CRM no contesta: se ha perdido un mensaje de WhatsApp por QR. Escríbelo otra vez en un momento.");
-      return false;
+      return "rechazados";
     }
   }
 
@@ -100,23 +109,36 @@ export async function arrancarNucleo(o) {
     alCambiar(parcial) {
       Object.assign(estado, parcial);
     },
+    registrar,
+    permitidos,
     async alMensaje(m, telefono, nombre) {
-      if (!telefono || !estaPermitido(telefono, permitidos())) return false;
+      if (!telefono || !estaPermitido(telefono, permitidos())) {
+        registrar("fueraDeLista");
+        return false;
+      }
       const mensaje = mensajeMeta(m, telefono);
-      if (!mensaje) return false;
+      if (!mensaje) {
+        registrar("sinContenido");
+        return false;
+      }
       const waha = { id: m.id, chat: m.from, cuenta: estado.numero, ...(mensaje.audio?.mime_type ? { mime: mensaje.audio.mime_type } : {}) };
-      return pasarAlWebhook(telefono, nombre, { ...mensaje, waha });
+      const aceptado = await pasarAlWebhook(telefono, nombre, { ...mensaje, waha });
+      registrar(aceptado);
+      // Un duplicado ya admitido puede volver a traer el audio que el puente necesita.
+      return aceptado !== "rechazados";
     },
   };
 
   const conexion = await o.crearConexion(eventos);
+
+  const rechazo = (mensaje) => ({ error: { ...errorGraph(mensaje).error, rechazoConfirmado: true } });
 
   /** @returns {Promise<[number, unknown]>} */
   async function atenderGraph(cuerpo) {
     const accion = accionDeGraph(cuerpo);
     if (accion.tipo === "plantilla") return [400, errorGraph(NO_DISPONIBLE)];
     if (accion.tipo === "no-valida") return [400, errorGraph("WhatsApp por QR (WAHA) no sabe enviar ese mensaje")];
-    if (estado.fase !== "conectado") return [503, errorGraph("WhatsApp no está vinculado: escanea el QR en Ajustes → Conexiones")];
+    if (estado.fase !== "conectado") return [503, rechazo("WhatsApp no está vinculado: escanea el QR en Ajustes → Conexiones")];
     if (accion.tipo === "leido") {
       const id = idDeWamid(accion.wamid);
       if (id) await conexion.leer(id, accion.escribiendo).catch(() => undefined);
@@ -124,9 +146,15 @@ export async function arrancarNucleo(o) {
     }
     if (!estaPermitido(accion.to, permitidos())) {
       o.log("Bloqueado un envío a un número que no está en la lista de números permitidos");
-      return [403, errorGraph(NO_PERMITIDO)];
+      return [403, rechazo(NO_PERMITIDO)];
     }
-    const id = await conexion.enviar(accion.to, accion.texto);
+    let id;
+    try {
+      id = await conexion.enviar(accion.to, accion.texto);
+    } catch (error) {
+      if (error?.rechazoConfirmado) return [422, rechazo("WAHA rechazó el mensaje antes de aceptar el envío")];
+      return [502, errorGraph("WAHA no confirmó el envío")];
+    }
     return [200, { messaging_product: "whatsapp", contacts: [{ input: accion.to, wa_id: accion.to }], messages: [{ id: wamidDe(id) }] }];
   }
 
@@ -154,6 +182,9 @@ export async function arrancarNucleo(o) {
       const ruta = (req.url ?? "/").split("?")[0];
 
       if (req.method === "GET" && ruta === "/estado") return json(200, estado);
+      if (req.method === "GET" && ruta === "/diagnostico") {
+        return json(200, { fase: estado.fase, flujoAbierto: conexion.flujoAbierto?.() ?? null, permitidos: permitidos().length, recepcion });
+      }
 
       if (req.method === "POST" && ruta === "/graph/recuperar") {
         const d = await leerCuerpo();
