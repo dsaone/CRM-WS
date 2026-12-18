@@ -349,24 +349,25 @@ function Abajo({ lead, ahora, refrescar }: { lead: Lead; ahora: number; refresca
 
 // ---- El cajón ----
 
-function Contenido({ lead, escribiendo, cerrar, refrescar, idTitulo }: {
+export function Contenido({ lead, escribiendo, cerrar, refrescar, idTitulo, soloChat = false }: {
   lead: Lead;
   escribiendo: boolean;
   cerrar: () => void;
   refrescar: () => Promise<void>;
   idTitulo: string;
+  soloChat?: boolean;
 }) {
   const { cfg } = useNegocio();
   const ahora = useReloj(true);
   const estrecha = usePantallaEstrecha();
   const apagado = !cfg.sistema.asistente.activo && CON_EL_ASISTENTE.includes(lead.estado) && !lead.silenciadoEn;
-  const ficha = <Ficha key={lead.id} lead={lead} ahora={ahora} refrescar={refrescar} cerrar={cerrar} />;
+  const ficha = soloChat ? null : <Ficha key={lead.id} lead={lead} ahora={ahora} refrescar={refrescar} cerrar={cerrar} />;
 
   return (
     <>
       <Cabecera lead={lead} idTitulo={idTitulo} cerrar={cerrar} refrescar={refrescar} />
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1fr)_300px] md:overflow-hidden">
-        <section aria-label="Conversación" className="flex min-h-[60vh] flex-col bg-lienzo md:min-h-0 max-sm:h-full max-sm:shrink-0">
+      <div className={soloChat ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain md:grid md:grid-cols-[minmax(0,1fr)_300px] md:overflow-hidden"}>
+        <section aria-label="Conversación" className={soloChat ? "flex min-h-0 flex-1 flex-col bg-lienzo" : "flex min-h-[60vh] flex-col bg-lienzo md:min-h-0 max-sm:h-full max-sm:shrink-0"}>
           {lead.silenciadoEn && <Silenciado lead={lead} />}
           {apagado && (
             <p role="status" className="flex items-center gap-2 border-b border-linea bg-white px-5 py-3 text-[13px] leading-[18px]">
@@ -377,7 +378,7 @@ function Contenido({ lead, escribiendo, cerrar, refrescar, idTitulo }: {
           <Hilo lead={lead} escribiendo={escribiendo} ahora={ahora} contestarYo={() => void llevarloYo(lead, refrescar)} />
           <Abajo lead={lead} ahora={ahora} refrescar={refrescar} />
         </section>
-        {estrecha ? (
+        {soloChat ? null : estrecha ? (
           <details aria-label="Ficha" className="group shrink-0 border-t border-linea bg-white">
             <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 text-[14px] leading-5 font-medium outline-none focus-visible:bg-lienzo [&::-webkit-details-marker]:hidden">
               Ficha

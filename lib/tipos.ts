@@ -17,6 +17,7 @@ export interface Mensaje {
   plantilla?: boolean;
   /** Nota de voz: `texto` es la transcripción. */
   audio?: boolean;
+  adjunto?: { id: string; mime: string };
   /** Escrito desde el panel, no por el asistente. Se pinta «Tú». */
   manual?: boolean;
   /** Solo salientes: lo último que Meta ha dicho de este mensaje. Sin valor = desconocido. */
@@ -223,7 +224,7 @@ export interface Entrante {
   wamid: string;
   telefono: string;
   nombrePerfil: string;
-  tipo: "texto" | "audio" | "otro";
+  tipo: "texto" | "audio" | "imagen" | "otro";
   /** En un audio, una etiqueta hasta que se transcribe. */
   texto: string;
   ts: number;

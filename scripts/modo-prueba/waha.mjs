@@ -361,9 +361,9 @@ export async function crearConexionWaha(eventos, o) {
         if (esLid(chat)) o.log("Ha llegado un mensaje de un contacto sin teléfono visible (@lid): no se puede mirar la lista y no se contesta");
         return;
       }
-      const recuerdo = { serializado: m.id, chat, audio: null, media: m.media ?? null };
+      const recuerdo = { serializado: m.id, chat, mime: null, media: m.media ?? null };
       const mime = typeof m.media?.mimetype === "string" ? m.media.mimetype : "";
-      if (m.hasMedia && mime.startsWith("audio/")) recuerdo.audio = { mime };
+      if (m.hasMedia && /^(audio|image)\//.test(mime)) recuerdo.mime = mime;
       // El audio tiene que estar antes de avisar al CRM: empieza a descargarlo al momento.
       pasados.set(id, recuerdo);
       const pasa = await eventos.alMensaje(m, telefono, nombreDe(m));
@@ -450,12 +450,17 @@ export async function crearConexionWaha(eventos, o) {
       if (!chatDe.has(numero) && mensajes.length) chatDe.set(numero, mensajes.at(-1).chat);
       for (const { id, chat, mime } of mensajes) {
         const corto = idCorto(id);
-        if (!pasados.has(corto)) pasados.set(corto, { serializado: id, chat, audio: typeof mime === "string" && mime.startsWith("audio/") ? { mime } : null });
+        if (!pasados.has(corto)) pasados.set(corto, { serializado: id, chat, mime: typeof mime === "string" && /^(audio|image)\//.test(mime) ? mime : null });
       }
       while (pasados.size > MAXIMO_PASADOS) pasados.delete(pasados.keys().next().value);
     },
     actividad(telefono, estado, turno, ids) {
       return actividad(chatPara(telefono), estado, turno, ids);
+    },
+    async imagen(telefono, file, caption) {
+      const chatId = chatPara(telefono);
+      const recibo = await apiBien("POST", "/api/sendImage", { session: SESION, chatId, file, caption }, TIEMPO_ENVIO_MS);
+      return idCorto(recibo?.id) || idCorto(recibo?.key?.id) ? recordarEnvio(recibo) : null;
     },
     async voz(telefono, datos, mime) {
       const chatId = chatPara(telefono);
@@ -483,13 +488,13 @@ export async function crearConexionWaha(eventos, o) {
       await api("POST", "/api/sendSeen", { session: SESION, chatId: recuerdo.chat, messageIds: [recuerdo.serializado] }).catch(() => undefined);
     },
     mimeDe(id) {
-      return pasados.get(id)?.audio?.mime ?? null;
+      return pasados.get(id)?.mime ?? null;
     },
     async descargar(id) {
       const recuerdo = pasados.get(id);
-      if (!recuerdo?.audio) return null;
+      if (!recuerdo?.mime) return null;
       const datos = await archivoDe(recuerdo);
-      return datos ? { datos, mime: recuerdo.audio.mime } : null;
+      return datos ? { datos, mime: recuerdo.mime } : null;
     },
     async cerrarSesion() {
       parando = true;

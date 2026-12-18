@@ -79,6 +79,22 @@ const ESQUEMA = [
     PRIMARY KEY (lead_id, id)
   )`,
   "CREATE INDEX IF NOT EXISTS mensajes_por_lead ON mensajes (lead_id, orden)",
+  `CREATE TABLE IF NOT EXISTS archivos_crm (
+    id text PRIMARY KEY, lead_id text REFERENCES leads(id) ON DELETE CASCADE,
+    mime text NOT NULL, contenido bytea NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS articulos_crm (
+    id text PRIMARY KEY, sku text NOT NULL UNIQUE, nombre text NOT NULL,
+    categoria text NOT NULL, descripcion text NOT NULL, precio bigint NOT NULL CHECK (precio >= 0),
+    stock integer NOT NULL DEFAULT 0 CHECK (stock >= 0), valor_stock bigint NOT NULL DEFAULT 0 CHECK (valor_stock >= 0),
+    foto_id text REFERENCES archivos_crm(id), visible boolean NOT NULL DEFAULT true
+  )`,
+  `CREATE TABLE IF NOT EXISTS movimientos_crm (
+    id text PRIMARY KEY, articulo_id text NOT NULL REFERENCES articulos_crm(id),
+    tipo text NOT NULL CHECK (tipo IN ('entrada', 'venta')), cantidad integer NOT NULL CHECK (cantidad > 0),
+    ingreso bigint NOT NULL CHECK (ingreso >= 0), costo bigint NOT NULL CHECK (costo >= 0), ts bigint NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS movimientos_crm_por_articulo ON movimientos_crm (articulo_id, tipo)",
   // Un hueco, una visita, y una visita por lead: la base de datos no admite otra cosa.
   `CREATE TABLE IF NOT EXISTS visitas (
     hueco_id text PRIMARY KEY,
@@ -150,6 +166,7 @@ const ESQUEMA = [
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS entrega text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS fallo text",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS reintento text",
+  "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS adjunto jsonb",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS plantilla_nombre text",
   "CREATE INDEX IF NOT EXISTS mensajes_por_id ON mensajes (id)",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS configuracion jsonb NOT NULL DEFAULT '{}'",
@@ -158,7 +175,7 @@ const ESQUEMA = [
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS instrucciones jsonb NOT NULL DEFAULT '{}'",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -209,6 +226,7 @@ interface FilaMensaje {
   entrega: EstadoEntrega | null;
   fallo: string | null;
   reintento: Mensaje["reintento"] | null;
+  adjunto: Mensaje["adjunto"] | null;
   plantilla_nombre: string | null;
 }
 
@@ -294,7 +312,7 @@ export async function editarProyecto(id: string, cambios: CambiosProyecto): Prom
 const global_ = globalThis as unknown as { __bd?: Promise<Conexion> };
 
 /** Se conecta al primer uso: `next build` carga las rutas y no debe conectarse. */
-function abrir(): Promise<Conexion> {
+export function abrir(): Promise<Conexion> {
   global_.__bd ??= preparar().catch((error) => {
     // Sin internet, con la cadena mal puesta o con otro CRM abierto: la siguiente petición lo vuelve a intentar.
     global_.__bd = undefined;
@@ -368,6 +386,7 @@ function aMensaje(f: FilaMensaje): Mensaje {
     ...(f.entrega ? { entrega: f.entrega } : {}),
     ...(f.fallo ? { fallo: f.fallo } : {}),
     ...(f.reintento ? { reintento: f.reintento } : {}),
+    ...(f.adjunto ? { adjunto: f.adjunto } : {}),
     ...(f.plantilla_nombre ? { nombrePlantilla: f.plantilla_nombre } : {}),
   };
 }
@@ -671,10 +690,10 @@ export async function contarLeads(): Promise<number> {
 
 async function insertarMensaje(c: Consultas, leadId: string, m: Mensaje): Promise<boolean> {
   const nuevas = await c.ejecutar(
-    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+    `INSERT INTO mensajes (lead_id, id, de, texto, ts, plantilla, audio, manual, entrega, fallo, plantilla_nombre, adjunto)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
      ON CONFLICT DO NOTHING`,
-    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null],
+    [leadId, m.id, m.de, m.texto, m.ts, !!m.plantilla, !!m.audio, !!m.manual, m.entrega ?? null, m.fallo ?? null, m.nombrePlantilla ?? null, m.adjunto ? json(m.adjunto) : null],
   );
   return nuevas > 0;
 }

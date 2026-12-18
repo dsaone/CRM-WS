@@ -31,6 +31,7 @@ interface MensajeMeta {
   text?: { body: string };
   waha?: MensajeWaha;
   audio?: { id: string; mime_type?: string; voice?: boolean };
+  image?: { id: string; caption?: string; mime_type?: string };
   /** Solo en el primer mensaje que llega desde un anuncio de clic a WhatsApp. */
   referral?: ReferidoMeta;
 }
@@ -139,16 +140,17 @@ export async function POST(request: Request) {
       if (prueba && !estaPermitido(String(mensaje.from ?? ""), leerModoPrueba()?.permitidos ?? [])) continue;
       const contacto = valor?.contacts?.find((c) => c.wa_id === mensaje.from);
       const esAudio = mensaje.type === "audio" && !!mensaje.audio?.id;
+      const esImagen = mensaje.type === "image" && !!mensaje.image?.id;
       const referido = referidoDe(mensaje.referral);
       const entrante: Entrante = {
         wamid: mensaje.id,
         telefono: unificarTelefono(mensaje.from),
         nombrePerfil: contacto?.profile?.name ?? "",
-        tipo: mensaje.type === "text" ? "texto" : esAudio ? "audio" : "otro",
-        texto: mensaje.type === "text" ? (mensaje.text?.body ?? "") : (ETIQUETAS[mensaje.type] ?? "(mensaje)"),
+        tipo: mensaje.type === "text" ? "texto" : esAudio ? "audio" : esImagen ? "imagen" : "otro",
+        texto: mensaje.type === "text" ? (mensaje.text?.body ?? "") : (mensaje.image?.caption || ETIQUETAS[mensaje.type] || "(mensaje)"),
         ts: Number(mensaje.timestamp) * 1000,
         recibidoEn,
-        ...(esAudio ? { mediaId: mensaje.audio?.id } : {}),
+        ...(esAudio || esImagen ? { mediaId: esAudio ? mensaje.audio?.id : mensaje.image?.id } : {}),
         ...(referido ? { referido } : {}),
         ...(prueba && mensaje.waha ? { waha: mensaje.waha } : {}),
       };

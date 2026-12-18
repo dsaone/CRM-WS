@@ -35,6 +35,7 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  * @typedef {{
  *   actividad?(telefono: string, estado: string, turno: string, ids: string[]): Promise<void>,
  *   voz?(telefono: string, datos: string, mime: string): Promise<string>,
+ *   imagen?(telefono: string, file: object, caption: string): Promise<string | null>,
  *   enviar(telefono: string, texto: string): Promise<string>,
  *   leer(id: string, escribiendo: boolean): Promise<void>,
  *   descargar(id: string): Promise<{ datos: Buffer, mime: string } | null>,
@@ -59,6 +60,7 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  *
  * @param {{
  *   puerto: number,
+ *   origenPublico?: string,
  *   urlWebhook: string,
  *   leerConfig: () => { secreto: string, permitidos: string[] } | null,
  *   crearConexion: (eventos: Eventos) => Promise<Conexion>,
@@ -121,7 +123,8 @@ export async function arrancarNucleo(o) {
         registrar("sinContenido");
         return false;
       }
-      const waha = { id: m.id, chat: m.from, cuenta: estado.numero, ...(mensaje.audio?.mime_type ? { mime: mensaje.audio.mime_type } : {}) };
+      const mime = mensaje.audio?.mime_type ?? mensaje.image?.mime_type;
+      const waha = { id: m.id, chat: m.from, cuenta: estado.numero, ...(mime ? { mime } : {}) };
       const aceptado = await pasarAlWebhook(telefono, nombre, { ...mensaje, waha });
       registrar(aceptado);
       // Un duplicado ya admitido puede volver a traer el audio que el puente necesita.
@@ -163,11 +166,11 @@ export async function arrancarNucleo(o) {
       res.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
       res.end(JSON.stringify(cuerpo));
     };
-    const leerCuerpo = async () => {
+    const leerCuerpo = async (maximo = MAXIMO_CUERPO) => {
       let texto = "";
       for await (const trozo of req) {
         texto += trozo;
-        if (texto.length > MAXIMO_CUERPO) throw new Error("demasiado grande");
+        if (texto.length > maximo) throw new Error("demasiado grande");
       }
       try {
         return texto ? JSON.parse(texto) : {};
@@ -199,6 +202,25 @@ export async function arrancarNucleo(o) {
         return json(200, { ok: true });
       }
 
+      if (req.method === "POST" && ruta === "/graph/imagen") {
+        const d = await leerCuerpo(3_350_000);
+        if (!d || !estaPermitido(d.telefono, permitidos())) return json(403, errorGraph(NO_PERMITIDO));
+        if (estado.fase !== "conectado") return json(503, errorGraph("Sin conexión"));
+        if (!conexion.imagen || !["image/jpeg","image/png","image/webp"].includes(d.mime) ||
+            typeof d.caption !== "string" || d.caption.length > 1000) return json(400, {});
+        const formato = d.mime === "image/jpeg" ? "jpg" : d.mime.split("/")[1];
+        const file = { mimetype: d.mime, filename: "articulo." + formato };
+        if (typeof d.url === "string" && o.origenPublico) {
+          const u = new URL(d.url);
+          if (u.origin !== o.origenPublico || u.pathname !== "/api/foto-articulo" || u.username || u.password) return json(400, {});
+          file.url = u.href;
+        } else if (typeof d.datos === "string" && /^[A-Za-z0-9+/]+=*$/.test(d.datos)) {
+          file.data = d.datos;
+        } else return json(400, {});
+        const id = await conexion.imagen(d.telefono, file, d.caption);
+        return id ? json(200, { id: wamidDe(id) }) : json(502, errorGraph("WAHA no confirmó la imagen"));
+      }
+
       if (req.method === "POST" && (ruta === "/graph/actividad" || ruta === "/graph/voz")) {
         const d = await leerCuerpo();
         if (!d || typeof d.telefono !== "string" || !/^\d{6,16}$/.test(d.telefono) || !estaPermitido(d.telefono, permitidos())) return json(403, errorGraph(NO_PERMITIDO));
@@ -225,14 +247,14 @@ export async function arrancarNucleo(o) {
       const media = req.method === "GET" && ruta.match(/^\/graph\/([^/]+)$/);
       if (media) {
         const mime = conexion.mimeDe(media[1]);
-        if (!mime) return json(404, errorGraph("Ese audio no ha pasado por WhatsApp por QR"));
+        if (!mime) return json(404, errorGraph("El archivo no está disponible en el puente"));
         const host = req.headers.host;
         return json(200, { url: `http://${host}/archivo/${encodeURIComponent(media[1])}`, mime_type: mime });
       }
       const archivo = req.method === "GET" && ruta.match(/^\/archivo\/([^/]+)$/);
       if (archivo) {
         const descargado = await conexion.descargar(decodeURIComponent(archivo[1])).catch(() => null);
-        if (!descargado) return json(502, errorGraph("No se ha podido descargar la nota de voz"));
+        if (!descargado) return json(502, errorGraph("No se ha podido descargar el archivo"));
         res.writeHead(200, { "Content-Type": descargado.mime, "Cache-Control": "no-store" });
         return res.end(descargado.datos);
       }

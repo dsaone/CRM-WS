@@ -18,6 +18,14 @@ El CRM guarda los turnos en PGlite, en el volumen persistente `datos`. Al arranc
 
 La comprobación de salud del contenedor del CRM registra si el puente WAHA está conectado y si el flujo WebSocket está abierto. Sus contadores indican cuántos eventos se recibieron, cuántos quedaron sin número o fuera de la lista y cuántos aceptó el CRM. El diagnóstico del contenedor solo muestra estados y totales. Los contadores vuelven a cero al reiniciar el puente.
 
+## Chats y tienda
+
+En Chats se atienden las conversaciones de WhatsApp y se abren las fotos o se reproducen los audios recibidos. Los adjuntos y las fotos de artículos se guardan en el volumen de datos del CRM. WAHA descarga las fotos del catálogo mediante enlaces firmados que caducan en cinco minutos. Los archivos recibidos de clientes solo se sirven en el panel autenticado.
+
+En Ajustes → Multimedia de WhatsApp se configuran y activan por separado el análisis de imágenes y la transcripción de audio con OpenRouter. Se puede usar la clave general o guardar una propia para cada función.
+
+En Artículos se registran las compras como entradas de stock y las ventas al precio cobrado. Los totales se expresan en pesos dominicanos. La ganancia bruta es el ingreso menos el costo asignado a lo vendido. Cuando hay artículos visibles, el asistente los consulta y recomienda los disponibles. La conversación no registra pagos ni modifica el stock.
+
 ## Actualizaciones y recuperación
 
 Antes de publicar cambios, ejecuta `pnpm install --frozen-lockfile`, `pnpm exec vitest run lib/acceso.test.ts lib/modo-prueba lib/sesion.test.ts` y `pnpm build`. Revisa el diff, sube el commit y comprueba que Dokploy despliega la misma revisión. Para revertir código usa `git revert` y despliega la nueva revisión.

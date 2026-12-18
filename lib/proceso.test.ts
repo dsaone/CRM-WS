@@ -60,6 +60,8 @@ vi.mock("./whatsapp", async (original) => ({
 }));
 
 vi.mock("./aviso", () => ({ avisarComercial: vi.fn(async () => undefined) }));
+vi.mock("./medios-entrada", () => ({ recibirArchivo: vi.fn(async () => null) }));
+vi.mock("./tienda-db", () => ({ catalogoTienda: vi.fn(async () => []) }));
 vi.mock("./transcripcion", () => ({ transcribir: vi.fn(async () => "") }));
 vi.mock("./configuracion-servidor", () => ({ configuracionActiva: vi.fn() }));
 vi.mock("./agente", async original => ({

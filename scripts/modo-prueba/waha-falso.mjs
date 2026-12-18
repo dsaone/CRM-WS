@@ -99,7 +99,7 @@ export async function arrancarWahaFalso(o = {}) {
       if (sesion?.status !== "SCAN_QR_CODE") return json(422, { error: "Session status is not as expected.", session: "default", status: sesion?.status ?? "STOPPED", expected: ["SCAN_QR_CODE"] });
       return json(200, { value: qr });
     }
-    if (r === "POST /api/sendText" || r === "POST /api/sendVoice") {
+    if (r === "POST /api/sendText" || r === "POST /api/sendVoice" || r === "POST /api/sendImage") {
       if (sesion?.status !== "WORKING") return json(422, { message: "Session is not WORKING" });
       const id = `true_${cuerpo?.chatId}_3EB0FALSO${++siguienteId}`;
       return json(201, { id, _data: {} });

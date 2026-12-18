@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Menu, Search, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
+import { CalendarDays, ExternalLink, Menu, MessageCircle, Package, Search, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -24,6 +24,8 @@ import { ProveedorSistema } from "./sistema";
 import { desbloquearSonido, sonar, useSilencio } from "./sonido";
 import { VistaAgenda } from "./vista-agenda";
 import { VistaConfiguracion } from "./vista-configuracion";
+import { VistaChats } from "./vista-chats";
+import { VistaArticulos } from "./vista-articulos";
 import { VistaHoy } from "./vista-hoy";
 import { VistaLeads } from "./vista-leads";
 
@@ -246,6 +248,8 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   // ─── La navegación ───
   const secciones: (SeccionPaleta & { Icono: typeof Users })[] = [
     { id: "hoy", nombre: "Hoy", Icono: Sun },
+    { id: "chats", nombre: "Chats", Icono: MessageCircle },
+    { id: "articulos", nombre: "Artículos", Icono: Package },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
     { id: "agenda", nombre: "Agenda", Icono: CalendarDays },
     { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
@@ -347,7 +351,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   const [silencio, setSilencio] = useSilencio();
   // Hoy, Agenda y Ajustes comparten una columna centrada; Clientes usa todo el ancho para el tablero.
-  const columna = vista === "clientes" ? "" : COLUMNA;
+  const columna = ["clientes", "chats", "articulos"].includes(vista) ? "" : COLUMNA;
   const [ranura, setRanura] = useState<HTMLDivElement | null>(null);
   const logo = cfg.negocio.logoUrl;
 
@@ -562,6 +566,8 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             {mostrarPrimero && <PrimerCliente contestar={contestarPrimero} cliente={cfg.vocabulario.cliente} />}
             {lista && vista === "hoy" && <VistaHoy bd={bd} ahora={momento} filas={filas} conectado={conectado} llegadas={llegadas} refrescar={refrescar} />}
             {vistaDeLeads}
+            {lista && vista === "chats" && <VistaChats bd={bd} lead={lead} refrescar={refrescar} />}
+            {vista === "articulos" && <VistaArticulos />}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}
           </div>
@@ -581,7 +587,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
       <Avisos aviso={aviso} abrir={abrirCliente} cerrar={() => setAviso(null)} />
       {lista && <EnDirecto bd={bd} activo={vista === "agenda" || vista === "configuracion"} abrir={abrirCliente} />}
       <Conversacion
-        lead={lead}
+        lead={vista === "chats" ? undefined : lead}
         escribiendo={!!lead && !!bd.escribiendo?.includes(lead.id)}
         cerrar={cerrarCliente}
         refrescar={refrescar}

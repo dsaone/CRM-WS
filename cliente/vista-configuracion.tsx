@@ -8,6 +8,7 @@ import { leerPlantillas } from "./api-sistema";
 import { confirmar } from "./confirmaciones";
 import { BloqueAgenda } from "./configuracion/agenda";
 import { useConfiguracion } from "./configuracion/api";
+import { AjustesMultimedia } from "./configuracion/multimedia";
 import { SelectorIA } from "./selector-ia";
 import { BloqueAsistente } from "./configuracion/asistente";
 import { Avanzado } from "./configuracion/avanzado";
@@ -94,6 +95,7 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
 
   return (
     <div className="flex w-full flex-col gap-5 pb-10">
+      <AjustesMultimedia />
       <Bloque id={SECCION.negocio.ancla} titulo={SECCION.negocio.nombre} tituloRef={refTitulo("negocio")}>
         <BloqueNegocio {...comun} plantillas={plantillas} />
       </Bloque>

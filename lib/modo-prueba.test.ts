@@ -506,9 +506,9 @@ describe("Docker y WAHA", () => {
     expect(llamadas.map((l) => l.args)).toEqual([["rm", "-f", CONTENEDOR_WAHA]]);
   });
 
-  it("la configuración de WAHA: GOWS, solo notas de voz y la clave también para su panel", () => {
+  it("la configuración de WAHA: GOWS, fotos y notas de voz, y la clave también para su panel", () => {
     const entorno = entornoWaha("k".repeat(43));
-    expect(entorno).toEqual(expect.arrayContaining(["WHATSAPP_DEFAULT_ENGINE=GOWS", "WHATSAPP_FILES_MIMETYPES=audio", "WAHA_PRINT_QR=false", `WAHA_DASHBOARD_PASSWORD=${"k".repeat(43)}`]));
+    expect(entorno).toEqual(expect.arrayContaining(["WHATSAPP_DEFAULT_ENGINE=GOWS", "WAHA_EVENTS_DOWNLOAD_MEDIA_MIMETYPES=audio,image", "WAHA_API_DOWNLOAD_MEDIA_MIMETYPES=audio,image", "WAHA_PRINT_QR=false", `WAHA_DASHBOARD_PASSWORD=${"k".repeat(43)}`]));
   });
 
   it("WAHA nunca está en las dependencias del CRM, y lo que guarda no se sube", () => {

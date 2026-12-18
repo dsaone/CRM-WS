@@ -27,6 +27,7 @@ export const CLAVES_DESDE_EL_PANEL: readonly NombreClave[] = [
 const NOMBRES: ReadonlySet<string> = new Set<NombreClave>([
   ...CLAVES_DESDE_EL_PANEL,
   "CRM_IA",
+  "CRM_MULTIMEDIA",
   "WEBHOOK_VERIFY_TOKEN",
   "WHATSAPP_PHONE_NUMBER_ID",
   "WHATSAPP_BUSINESS_ACCOUNT_ID",

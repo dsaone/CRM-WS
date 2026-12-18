@@ -51,6 +51,7 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     await new Promise<void>((r) => webhook.listen(0, "127.0.0.1", () => r()));
     puente = await arrancarNucleo({
       puerto: 0,
+      origenPublico: "https://crm.example",
       urlWebhook: `http://127.0.0.1:${(webhook.address() as { port: number }).port}/webhook`,
       leerConfig: () => ({ secreto: SECRETO, permitidos }),
       crearConexion: (eventos) =>
@@ -219,6 +220,18 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     expect(llamadasA("/api/sendText")[0].cuerpo).toMatchObject({ chatId: chat });
   });
 
+  it("envía las fotos del catálogo como imagen con pie de foto, solo desde el origen del CRM", async () => {
+    await vincular();
+    const url = "https://crm.example/api/foto-articulo?id=foto&firma=prueba";
+    const d = { telefono: CLIENTE, mime: "image/jpeg", url, caption: "ThinkPad · RD$20,000.00" };
+    expect((await pedir("/graph/imagen", { ...d, url: "https://otro.example/api/foto-articulo" })).status).toBe(400);
+    expect((await pedir("/graph/imagen", d)).status).toBe(200);
+    expect(llamadasA("/api/sendImage")).toHaveLength(1);
+    expect(llamadasA("/api/sendImage")[0].cuerpo).toMatchObject({
+      chatId: CLIENTE + "@c.us", file: { url, mimetype: "image/jpeg" }, caption: d.caption,
+    });
+  });
+
   it("rescata un @lid mediante el número permitido y cuenta la llegada al CRM", async () => {
     await vincular();
     const chat = "999111111111111@lid";
@@ -248,6 +261,23 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     entrante("333333333333333@lid", "Sin teléfono");
     await esperarA(() => registro.some((t) => /sin teléfono visible/.test(t)));
     expect(recibidos).toHaveLength(2);
+  });
+
+  it("una foto entrante conserva el pie y se descarga desde el puente protegido", async () => {
+    await vincular();
+    const ruta = "/api/files/default/foto.jpg";
+    waha.archivo(ruta, "imagen-de-prueba", "image/jpeg");
+    const { id } = entrante(CLIENTE, "¿Tienes un equipo como este?", {
+      hasMedia: true, media: { url: "http://localhost:3000" + ruta, mimetype: "image/jpeg" },
+      _data: { Message: { imageMessage: { mimetype: "image/jpeg", caption: "¿Tienes un equipo como este?" } } },
+    });
+    await esperarA(() => recibidos.length === 1);
+    expect(JSON.parse(recibidos[0].cuerpo).entry[0].changes[0].value.messages[0]).toMatchObject({
+      type: "image", image: { id, caption: "¿Tienes un equipo como este?" }, waha: { mime: "image/jpeg" },
+    });
+    const { url } = await (await pedir(`/graph/${id}`)).json();
+    expect((await fetch(url)).status).toBe(401);
+    expect(await (await fetch(url, { headers: { Authorization: `Bearer ${SECRETO}` } })).text()).toBe("imagen-de-prueba");
   });
 
   it("una nota de voz: el CRM la descarga en los dos pasos de Meta, del archivo de WAHA", async () => {

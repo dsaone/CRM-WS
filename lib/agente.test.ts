@@ -85,6 +85,20 @@ describe("fechas fuera de la agenda", () => {
   });
 });
 
+it("recomienda artículos del inventario sin reservar citas ni seleccionar equipos agotados", async () => {
+  const enStock = { id: "disponible", sku: "E-1", nombre: "Laptop escolar", categoria: "Portátiles", descripcion: "8 GB para clases", fotoId: "foto", stock: 2, precio: 2000000 };
+  const m = modelo(
+    herramienta("buscar_articulos", { consulta: "computadora para la escuela" }),
+    herramienta("mostrar_articulos", { ids: ["agotado", "disponible"] }),
+    texto("Tengo opciones."),
+  );
+  const r = await ejecutarAgente({ ...entrada(lead(), m), tienda: [enStock, { ...enStock, id: "agotado", stock: 0 }] });
+  expect(r.mostrarArticulos).toEqual(["disponible"]);
+  expect(r.mutaciones).toEqual([]);
+  expect(JSON.stringify(m.doGenerateCalls[1].prompt)).toContain("Laptop escolar");
+  expect(m.doGenerateCalls[0].tools?.flatMap(t => t.type === "function" ? [t.name] : [])).not.toContain("reservar_visita");
+});
+
 describe("herramientas", () => {
   it("ver_huecos guarda los huecos ofrecidos", async () => {
     const salida = await ejecutarAgente(

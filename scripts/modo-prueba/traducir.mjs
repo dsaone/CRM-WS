@@ -181,6 +181,10 @@ export function mensajeMeta(m, telefono) {
     const ptt = campo(audio, "ptt");
     return { ...base, type: "audio", audio: { id, mime_type: mime, voice: ptt === undefined ? /opus/.test(mime) : !!ptt } };
   }
+  if (tipo === "image") {
+    const imagen = proto?.imageMessage ?? {};
+    return { ...base, type: "image", image: { id, caption: imagen.caption ?? m.body ?? "", mime_type: campo(imagen, "mimetype") ?? m.media?.mimetype ?? "image/jpeg" } };
+  }
   if (tipo === "location") return { ...base, type: "location", location: {} };
   if (tipo === "unsupported") return { ...base, type: "unsupported" };
   return { ...base, type: tipo, [tipo]: { id } };

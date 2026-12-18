@@ -74,6 +74,20 @@ describe("Gemini 3.5 Transcribe", () => {
   });
 });
 
+it("transcribe con la clave y el modelo de audio de OpenRouter usando base64", async () => {
+  vi.stubEnv("CRM_MULTIMEDIA", Buffer.from(JSON.stringify({
+    audio: { activo: true, origen: "propia", clave: "clave-de-audio", modelo: "openai/whisper-1" },
+  })).toString("base64url"));
+  const llamadas = simularFetch({ text: "Me interesa una computadora" });
+  const servicio = proveedorTranscripcion()!;
+  expect(servicio).toMatchObject({ api: "openrouter", clave: "clave-de-audio" });
+  expect(await pedirTranscripcion(servicio, AUDIO, "audio/ogg; codecs=opus")).toBe("Me interesa una computadora");
+  expect(llamadas[0].url).toBe("https://openrouter.ai/api/v1/audio/transcriptions");
+  expect(JSON.parse(llamadas[0].init.body as string)).toEqual({
+    model: "openai/whisper-1", input_audio: { data: Buffer.from(AUDIO).toString("base64"), format: "ogg" }, language: "es",
+  });
+});
+
 describe("Groq y OpenAI", () => {
   it("usan /audio/transcriptions con el archivo en un formulario", async () => {
     const llamadas = simularFetch({ text: "La tengo preaprobada" });

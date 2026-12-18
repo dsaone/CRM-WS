@@ -49,6 +49,15 @@ function Burbuja({ m, tipo, ultima }: { m: Mensaje; tipo: Grupo["tipo"]; ultima:
           Nota de voz · transcrita
         </span>
       )}
+      {m.adjunto && (
+        m.adjunto.mime.startsWith("image/") ? (
+          <a href={"/api/medio?id=" + encodeURIComponent(m.adjunto.id)} target="_blank" rel="noopener noreferrer" className="mb-1 block w-fit max-w-full">
+            <img src={"/api/medio?id=" + encodeURIComponent(m.adjunto.id)} alt="Imagen del chat" loading="lazy" className="max-h-72 max-w-full rounded-lg object-contain" />
+          </a>
+        ) : (
+          <audio controls preload="none" className="mb-1 h-10 w-64 max-w-full" aria-label="Nota de voz" src={"/api/medio?id=" + encodeURIComponent(m.adjunto.id)} />
+        )
+      )}
       <p className="break-words whitespace-pre-wrap">
         {m.texto}
         {/* El hueco de la hora, para que no pise la última línea. */}

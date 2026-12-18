@@ -56,6 +56,7 @@ try {
   nucleo = await arrancarNucleo({
     puerto,
     urlWebhook: e.URL_WEBHOOK_MODO_PRUEBA,
+    origenPublico: e.CRM_ORIGEN_PUBLICO,
     leerConfig,
     log,
     alParar: () => void salir(0),

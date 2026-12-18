@@ -1,4 +1,9 @@
-import { escribiendo } from "./actividad-waha";
+import { analizarImagen } from "./multimedia-ia";
+import { recibirArchivo } from "./medios-entrada";
+import { urlFotoArticulo } from "./archivos-crm";
+import { catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
+import { importeTienda } from "./tienda";
+import { enviarImagen, escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
 import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente";
@@ -20,21 +25,54 @@ import { transcribir } from "./transcripcion";
 import { nombreDePila } from "./vocabulario";
 import { ErrorWhatsApp, enviarTexto, marcarLeido } from "./whatsapp";
 
+async function enviarProductos(telefono: string, leadId: string, ids: string[], porQr: boolean) {
+  const vigentes = new Map((await catalogoTienda()).map(a => [a.id, a]));
+  for (const id of ids.slice(0, 3)) {
+    const a = vigentes.get(id);
+    if (!a || a.stock <= 0) continue;
+    const caption = `${a.nombre} · ${importeTienda(a.precio)}\n${a.descripcion.slice(0, 750)}`.trim();
+    const foto = porQr && a.fotoId ? await leerArchivo(a.fotoId, true) : null;
+    try {
+      const url = a.fotoId ? urlFotoArticulo(a.fotoId) : null;
+      const id = foto
+        ? await enviarImagen(telefono, { mime: foto.mime, ...(url ? { url } : { datos: foto.datos.replace(/\s/g, "") }) }, caption)
+        : await enviarTexto(telefono, caption);
+      if (id) await guardarMutaciones([{ t: "mensaje", leadId, mensaje: {
+        id, de: "agente", texto: caption, ts: Date.now(), entrega: "enviado",
+        ...(foto && a.fotoId ? { adjunto: { id: a.fotoId, mime: foto.mime } } : {}),
+      } }]);
+    } catch (error) {
+      logError("al compartir un artículo", error);
+      await guardarMutaciones([{ t: "actividad", leadId, id: "fallo-articulo-" + crypto.randomUUID(),
+        texto: "No se ha podido contestar: WhatsApp no confirmó el envío del artículo.", ts: Date.now() }]);
+    }
+  }
+}
+
 const HORA_MS = 60 * 60_000;
 const MOTIVO_BORRAR_DATOS = "Pide que borres sus datos";
 
 /** Lo que se guarda de cada mensaje entrante. Un audio se guarda ya transcrito. */
-async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean }> {
+async function leerEntrante(m: Entrante): Promise<{ mensaje: Mensaje; entendido: boolean; audio: boolean; archivo?: Foto | null }> {
   const base = { id: m.wamid, de: "cliente" as const, ts: m.ts };
-  if (m.tipo !== "audio" || !m.mediaId) return { mensaje: { ...base, texto: m.texto }, entendido: m.tipo === "texto", audio: false };
+  if (!m.mediaId || (m.tipo !== "audio" && m.tipo !== "imagen")) {
+    return { mensaje: { ...base, texto: m.texto }, entendido: m.tipo === "texto", audio: false };
+  }
+  const archivo = await recibirArchivo(m.mediaId).catch(() => null);
+  if (m.tipo === "imagen") {
+    const descripcion = archivo ? await analizarImagen(archivo).catch(error => { logError("al analizar una imagen", error); return ""; }) : "";
+    const tieneTexto = m.texto !== "(foto)" && !!m.texto.trim();
+    const texto = [m.texto, descripcion ? "[Descripción automática de la imagen: " + descripcion + "]" : ""].filter(Boolean).join(" ");
+    return { mensaje: { ...base, texto }, entendido: tieneTexto || !!descripcion, audio: false, archivo };
+  }
   try {
     const texto = await transcribir(m.wamid, m.mediaId);
-    if (texto) return { mensaje: { ...base, texto, audio: true }, entendido: true, audio: true };
+    if (texto) return { mensaje: { ...base, texto, audio: true }, entendido: true, audio: true, archivo };
     log("Nota de voz sin nada que se entienda");
   } catch (error) {
     logError("al transcribir una nota de voz", error);
   }
-  return { mensaje: { ...base, texto: m.texto }, entendido: false, audio: true };
+  return { mensaje: { ...base, texto: m.texto }, entendido: false, audio: true, archivo };
 }
 
 /** Un número que parezca un estado HTTP, en el error o en su causa (el APICallError del AI SDK lo lleva). */
@@ -143,6 +181,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       entrada.push({ t: "estado", leadId, estado: "conversacion", ts: ultimo.ts });
     }
     await guardarMutaciones(entrada);
+    for (const { mensaje, archivo } of entrantes) {
+      if (archivo) await guardarArchivoChat(leadId, mensaje.id, archivo);
+    }
 
     // El cronómetro del panel cuenta desde que llegó el webhook, no desde que se cerró el lote.
     if (nuevo) {
@@ -300,7 +341,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         log(`${soloAudios ? "Audio que no se ha podido entender" : "Mensaje que no es texto"} de ${lead.nombre}: se le pide otra vez`);
       } else {
         try {
-          salida = await ejecutarAgente(entradaParaAgente({ perfil, config, lead, reservas, senal }));
+          const tienda = await catalogoTienda();
+          salida = await ejecutarAgente({ ...entradaParaAgente({ perfil, config, lead, reservas, senal }), tienda });
           texto = salida.texto;
         } catch (error) {
           if (senal.aborted) return;
@@ -352,6 +394,10 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
+
+      if (salida?.mostrarArticulos?.length && !senal.aborted) {
+        await enviarProductos(lote.telefono, leadId, salida.mostrarArticulos, porQr);
+      }
 
       const ms = ts - ultimo.ts;
       log(`Respuesta a ${lead.nombre} (${(ms / 1000).toFixed(1)} s): ${recortar(texto)}`);
