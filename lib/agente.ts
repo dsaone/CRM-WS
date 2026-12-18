@@ -101,6 +101,10 @@ function contexto(cfg: ConfigAgente, lead: Lead, ofrecidos: Hueco[], fichas: Fic
   lineas.push(
     "",
     "## Cómo funciona este canal",
+    "- Contesta en conjunto a todos los mensajes pendientes de este cliente. Ten en cuenta sus respuestas anteriores y no repitas preguntas ya contestadas.",
+    lead.mensajes.some(m => m.de === "agente" && !m.plantilla)
+      ? "- Continúa desde el último intercambio sin volver a presentarte. Evita repetir el mismo saludo, agradecimiento o muletilla. Si el cliente retoma la conversación otro día, puedes devolverle el saludo brevemente."
+      : "- Adapta la bienvenida al primer mensaje. Si pregunta algo concreto, contesta directamente. Si solo saluda, saluda con brevedad y pregunta en qué puedes ayudar. El sistema añade la presentación como asistente virtual.",
     "- Lo que escribas al final se envía tal cual por WhatsApp: un solo párrafo de texto, sin markdown, sin listas y sin saltos de línea.",
     "- Pide a la vez todas las herramientas que necesites en un mismo paso y luego escribe la respuesta.",
     `- Antes de ofrecer huecos, pregunta lo que falte de tu lista «Qué preguntas», una cosa por mensaje, aunque ya se cumpla la condición de «${seccionCita}». Si el cliente no sabe algo, no insistas.`,

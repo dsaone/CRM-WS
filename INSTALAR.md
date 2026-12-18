@@ -61,7 +61,7 @@ Al abrirse, el CRM te guía. Cada paso dice si ya está hecho, y cada error dice
 5. **Conecta tu WhatsApp con un QR.** Son cinco pasos dentro del CRM, y cada uno se marca solo:
    1. Docker Desktop: abierto en este ordenador (bloque 3). Si está cerrado, ábrelo; el CRM lo detecta solo.
    2. Pulsa «Arrancar WAHA». La primera vez descarga unos 760 MB (ocupa unos 3 GB en el disco) y tarda unos minutos; el CRM te dice qué está haciendo.
-   3. Escribe los números permitidos mientras pruebas: al menos uno y como mucho diez. Tu asistente solo contesta a esos números.
+   3. Escribe los números permitidos mientras pruebas: al menos uno y como mucho cincuenta. Tu asistente solo contesta a esos números.
    4. En el móvil que vas a conectar: WhatsApp → Ajustes (o el menú ⋮ en Android) → Dispositivos vinculados → Vincular un dispositivo. Escanea el QR del CRM.
    5. Conectado: el CRM enseña el número vinculado. Pulsa «Seguir».
 6. **Tu primer WhatsApp.** Desde otro móvil que esté en la lista, escribe «Hola» al número que acabas de conectar y mira cómo contesta tu asistente.

@@ -64,7 +64,7 @@ Hace falta un móvil con WhatsApp y un número que no sea el tuyo personal: uno 
 
 1. **Docker Desktop.** Instálalo desde [docker.com](https://www.docker.com/products/docker-desktop/) (el de Mac con chip Apple o con Intel, según tu Mac) y ábrelo. El CRM lo detecta solo y te dice si no está instalado o si está cerrado. WAHA vive dentro de Docker; tú no tienes que tocar nada ahí.
 2. **Arrancar WAHA.** Pulsa «Arrancar WAHA». El CRM descarga WAHA y lo pone en marcha, y te va diciendo qué está haciendo. La primera vez tarda unos minutos: la descarga es de unos 760 MB y ocupa unos 3 GB en el disco.
-3. **Números permitidos mientras pruebas.** Al menos uno y como mucho diez: el tuyo y los de quien vaya a probarlo. Tu asistente solo contesta a esos números. Los demás chats del móvil no se leen, no se guardan y no se contestan.
+3. **Números permitidos mientras pruebas.** Al menos uno y como mucho cincuenta: el tuyo y los de quien vaya a probarlo. Tu asistente solo contesta a esos números. Los demás chats del móvil no se leen, no se guardan y no se contestan.
 4. **Escanea el QR desde WhatsApp.** En el móvil que vas a conectar, abre WhatsApp → Ajustes (o el menú ⋮ en Android) → Dispositivos vinculados → Vincular un dispositivo, y apunta la cámara al QR del CRM.
 5. **Conectado.** El CRM enseña el número vinculado. Pulsa «Seguir» y, en el paso 4 de la puesta en marcha, escribe «Hola» desde otro móvil que esté en la lista al número que acabas de conectar. Tu asistente contesta en unos segundos y el cliente aparece en el panel.
 

@@ -30,8 +30,10 @@ interface Hilo {
 
 class Buzon {
   hilos = new Map<string, Hilo>();
-  /** De uno en uno: el agente decide con las reservas que ve al empezar, y dos a la vez podrían coger el mismo hueco. */
-  cola: Promise<void> = Promise.resolve();
+  // Map conserva el turno original si el mismo cliente añade otro mensaje.
+  // Solo se retira una entrada al empezar su atención o borrar la conversación.
+  private pendientes = new Map<string, Procesador>();
+  private ocupado = false;
   /** Los mensajes entran de uno en uno: mientras se apunta uno en la base de datos, el siguiente espera. */
   entrada: Promise<unknown> = Promise.resolve();
   /** Cambia con cada reinicio: lo que estaba entrando en ese momento ya no cuenta. */
@@ -58,25 +60,49 @@ class Buzon {
     // Si aún no se ha contestado, se cancela y se rehace con todos los mensajes juntos.
     if (hilo.ejecucion && !hilo.ejecucion.enviando) hilo.ejecucion.controlador.abort();
 
+    this.pendientes.set(telefono, procesar);
     clearTimeout(hilo.temporizador);
-    hilo.temporizador = setTimeout(() => this.cerrarLote(telefono, procesar), mensaje.wamid.startsWith("wamid.prueba.") ? silencioQr() : SILENCIO_MS);
+    const espera = mensaje.wamid.startsWith("wamid.prueba.") ? silencioQr() : SILENCIO_MS;
+    hilo.temporizador = setTimeout(() => {
+      hilo.temporizador = undefined;
+      this.atenderSiguiente();
+    }, espera);
     return true;
   }
 
-  private cerrarLote(telefono: string, procesar: Procesador): void {
-    const hilo = this.hilos.get(telefono);
-    if (!hilo || hilo.acumulado.length === 0) return;
-    const lote: Lote = { loteId: randomUUID(), telefono, mensajes: [...hilo.acumulado] };
-    const ejecucion: Ejecucion = { controlador: new AbortController(), enviando: false };
-    hilo.ejecucion = ejecucion;
-    this.cola = this.cola.then(() => procesar(lote, ejecucion)).catch((error) => logError("al procesar un lote", error));
+  /** Un turno por chat listo. Quien todavía escribe conserva su sitio sin bloquear al resto. */
+  private atenderSiguiente(): void {
+    if (this.ocupado) return;
+    for (const [telefono, procesar] of this.pendientes) {
+      const hilo = this.hilos.get(telefono);
+      if (!hilo || hilo.temporizador !== undefined) continue;
+      this.pendientes.delete(telefono);
+      const lote: Lote = { loteId: randomUUID(), telefono, mensajes: [...hilo.acumulado] };
+      const ejecucion: Ejecucion = { controlador: new AbortController(), enviando: false };
+      hilo.ejecucion = ejecucion;
+      this.ocupado = true;
+      void this.ejecutar(lote, ejecucion, hilo, procesar);
+      return;
+    }
+  }
+
+  private async ejecutar(lote: Lote, ejecucion: Ejecucion, hilo: Hilo, procesar: Procesador) {
+    try {
+      await procesar(lote, ejecucion);
+    } catch (error) {
+      logError("al procesar un lote", error);
+    } finally {
+      if (this.hilos.get(lote.telefono) === hilo && !hilo.acumulado.length) this.hilos.delete(lote.telefono);
+      this.ocupado = false;
+      this.atenderSiguiente();
+    }
   }
 
   /** Marca el punto sin retorno: lo que lleva este lote ya está contestado. */
   empezarEnvio(ejecucion: Ejecucion, lote: Lote): void {
     ejecucion.enviando = true;
     const hilo = this.hilos.get(lote.telefono);
-    if (!hilo) return;
+    if (!hilo || hilo.ejecucion !== ejecucion) return;
     const contestados = new Set(lote.mensajes.map((m) => m.wamid));
     hilo.acumulado = hilo.acumulado.filter((m) => !contestados.has(m.wamid));
   }
@@ -88,10 +114,12 @@ class Buzon {
    */
   tomarControl(telefono: string, procesar: Procesador): void {
     const hilo = this.hilos.get(telefono);
-    if (!hilo?.ejecucion || hilo.ejecucion.enviando) return;
-    hilo.ejecucion.controlador.abort();
+    if (!hilo?.acumulado.length) return;
+    if (hilo.ejecucion && !hilo.ejecucion.enviando) hilo.ejecucion.controlador.abort();
     clearTimeout(hilo.temporizador);
-    this.cerrarLote(telefono, procesar);
+    hilo.temporizador = undefined;
+    this.pendientes.set(telefono, procesar);
+    this.atenderSiguiente();
   }
 
   /**
@@ -106,6 +134,7 @@ class Buzon {
     if (!hilo) return;
     clearTimeout(hilo.temporizador);
     if (hilo.ejecucion && !hilo.ejecucion.enviando) hilo.ejecucion.controlador.abort();
+    this.pendientes.delete(telefono);
     this.hilos.delete(telefono);
   }
 
@@ -115,6 +144,7 @@ class Buzon {
       clearTimeout(hilo.temporizador);
       hilo.ejecucion?.controlador.abort();
     }
+    this.pendientes.clear();
     this.hilos.clear();
   }
 }

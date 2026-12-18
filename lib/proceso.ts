@@ -65,6 +65,25 @@ function falloDelModelo(error: unknown): ErrorExplicado {
   return status === undefined ? explicar("desconocido") : explicarClaude(status, mensaje);
 }
 
+// Solo para una bienvenida genérica. Respeta la presentación personalizada,
+// los mensajes operativos y las respuestas que ya incluyen una presentación.
+let siguienteSaludo = 0;
+function bienvenida(texto: string, config: ConfiguracionResuelta): string {
+  if (config.agente.frases.presentacion !== "Soy el asistente virtual de {negocio}." ||
+      !/^¡?hola[!.]\s+/i.test(texto) || /asistente virtual|gracias|bienvenid/i.test(texto)) return texto;
+  const formal = config.agente.trato === "usted";
+  const opciones = [
+    "¡Hola!",
+    "Hola, gracias por escribirnos.",
+    formal ? "¡Hola! Un gusto atenderle." : "¡Hola! Un gusto atenderte.",
+    "Hola, gracias por contactar con nosotros.",
+    formal ? "¡Hola! Qué gusto saludarle." : "¡Hola! Qué gusto saludarte.",
+  ];
+  const saludo = opciones[siguienteSaludo];
+  siguienteSaludo = (siguienteSaludo + 1) % opciones.length;
+  return texto.replace(/^¡?hola[!.]/i, saludo);
+}
+
 /** La presentación («Soy el asistente virtual de…») en la primera respuesta libre, frases fijas incluidas. */
 function presentar(texto: string, lead: Lead, config: ConfiguracionResuelta, negocio: string): string {
   return necesitaPresentacion(lead.mensajes) ? conPresentacion(texto, config.agente.frases.presentacion.replace("{negocio}", negocio)) : texto;
@@ -258,7 +277,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     }
 
     if (senal.aborted) return;
-    const parar = ultimo.wamid.startsWith("wamid.prueba.")
+    const porQr = ultimo.wamid.startsWith("wamid.prueba.");
+    const parar = porQr
       ? escribiendo(lote.telefono, lote.loteId, lote.mensajes.map(m => m.wamid), senal)
       : null;
     if (!parar) void marcarLeido(ultimo.wamid, true);
@@ -295,6 +315,10 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       }
       if (senal.aborted) return;
 
+      if (porQr && salida && !salida.persona && !salida.mutaciones.some(m => m.t === "estado" && m.estado === "spam") &&
+          !lead.mensajes.some(m => m.de === "agente") && /^(?:hola+|buen(?:as|os)(?: días| dias| tardes| noches)?|buen d[ií]a|qu[eé] tal|c[oó]mo est[aá]s|saludos|[\s¡!¿?,.👋])+$/iu.test(textoNuevo.trim())) {
+        texto = bienvenida(texto, config);
+      }
       texto = presentar(texto, lead, config, negocio);
 
       // Punto sin retorno: a partir de aquí, lo que entre será un lote nuevo.
@@ -332,8 +356,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         avisarSinEsperar(actualizado, salida.persona, ultimoDelCliente, config);
       }
     } finally {
-      parar?.();
       marcarEscribiendo(lead.id, false);
+      await parar?.();
     }
   } catch (error) {
     logError(`al procesar un mensaje de ${enmascararTelefono(lote.telefono)}`, error);

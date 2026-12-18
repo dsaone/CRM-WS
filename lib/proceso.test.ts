@@ -151,6 +151,21 @@ afterEach(() => vi.restoreAllMocks());
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it("varía las bienvenidas de WAHA, mantiene la identificación y continúa el hilo", async () => {
+    for (let i=0;i<5;i++) {
+      bd.leads.clear();
+      await procesar(lote("Hola", {wamid:"wamid.prueba.hola"+i}));
+    }
+    expect(new Set(enviados()).size).toBe(5);
+    for (const texto of enviados()) {
+      expect(texto).toContain(PRESENTACION);
+      expect(texto).toContain("¿Qué quieres reformar?");
+    }
+    vi.mocked(ejecutarAgente).mockResolvedValue(respuesta("¿Cuántos metros tiene la cocina?"));
+    await procesar(lote("Mi cocina", {wamid:"wamid.prueba.continuar"}));
+    expect(enviados()[5]).toBe("¿Cuántos metros tiene la cocina?");
+  });
+
   it("en pausa guarda el mensaje, no contesta y no marca leído", async () => {
     vi.mocked(configuracionActiva).mockImplementation(async () => configuracion(false));
     const e = await procesar(lote("Hola, quiero reformar la cocina"));

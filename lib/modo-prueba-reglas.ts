@@ -5,7 +5,7 @@ import { enmascararTelefono, normalizarTelefono, unificarTelefono } from "./regi
 
 /** El principio de los errores de lo que es solo de la vía oficial (mensajes aprobados de Meta). */
 export const NO_DISPONIBLE_EN_PRUEBA = "No disponible con WhatsApp por QR (WAHA)";
-export const MAXIMO_PERMITIDOS = 10;
+export const MAXIMO_PERMITIDOS = 50;
 
 /** La casilla de «acepto» antes de activar WhatsApp por QR: la pinta el navegador y la nombra el error del servidor. */
 export const TEXTO_ACEPTO_WAHA = "Entiendo que no es la vía oficial y usaré un número dedicado, nunca el personal";
@@ -38,7 +38,7 @@ export interface EstadoModoPrueba {
 
 /**
  * La lista que escribe el dueño: al menos un número, cada uno con el formato del país del negocio,
- * sin repetidos y como mucho diez. Los huecos vacíos se saltan.
+ * sin repetidos y como mucho cincuenta. Los huecos vacíos se saltan.
  */
 export function revisarPermitidos(entrada: unknown, prefijo: string): { numeros: string[] } | { error: string; indice?: number } {
   if (!Array.isArray(entrada)) return { error: "Escribe al menos un número" };

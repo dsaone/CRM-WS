@@ -18,15 +18,19 @@ export async function actividad(telefono: string, estado: Actividad, turno: stri
 }
 
 export function escribiendo(telefono: string, turno: string, ids: string[], signal: AbortSignal) {
-  let terminado = false;
-  void actividad(telefono, "typing", turno, ids);
-  const reloj = setInterval(() => void actividad(telefono, "typing", turno), 6000);
+  // El cierre del turno espera la última señal en curso, también si se cancela.
+  let cierre: Promise<void> | undefined;
+  let pendiente = actividad(telefono, "typing", turno, ids);
+  const reloj = setInterval(() => {
+    pendiente = pendiente.then(() => cierre ? undefined : actividad(telefono, "typing", turno));
+  }, 6000);
   const parar = () => {
-    if (terminado) return;
-    terminado = true;
-    clearInterval(reloj);
-    signal.removeEventListener("abort", parar);
-    void actividad(telefono, "paused", turno);
+    if (!cierre) {
+      clearInterval(reloj);
+      signal.removeEventListener("abort", parar);
+      cierre = pendiente.then(() => actividad(telefono, "paused", turno));
+    }
+    return cierre;
   };
   if (signal.aborted) parar();
   else signal.addEventListener("abort", parar, {once:true});

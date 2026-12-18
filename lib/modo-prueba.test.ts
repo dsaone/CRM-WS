@@ -219,7 +219,7 @@ describe("traducción de una llamada a Graph al envío por WhatsApp", () => {
 // ─── La lista de números permitidos ──────────────────────────────────────────────────────────────
 
 describe("lista de números permitidos", () => {
-  it("se escribe con el formato del país del negocio, sin repetidos, al menos uno y como mucho diez", () => {
+  it("se escribe con el formato del país del negocio, sin repetidos, al menos uno y como mucho cincuenta", () => {
     expect(revisarPermitidos(["612 345 678", "+34 612345678", ""], "34")).toEqual({ numeros: ["34612345678"] });
     expect(revisarPermitidos(["55 1234 5678"], "52")).toEqual({ numeros: ["525512345678"] });
     expect(revisarPermitidos(["", " "], "34")).toEqual({ error: "Escribe al menos un número" });

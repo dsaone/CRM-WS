@@ -140,6 +140,78 @@ describe("una persona coge la conversación", () => {
 });
 
 describe("la cola", () => {
+  it("40 chats de WAHA se atienden de uno en uno y las nuevas respuestas vuelven al final", async () => {
+    const orden: string[] = [];
+    let activos = 0;
+    let maximo = 0;
+    const atender = async (l: Lote, e: Ejecucion) => {
+      activos++;
+      maximo = Math.max(maximo, activos);
+      orden.push(l.telefono);
+      expect(l.mensajes.every(m => m.telefono === l.telefono)).toBe(true);
+      buzon.empezarEnvio(e,l);
+      await new Promise(r => setTimeout(r, 250));
+      activos--;
+    };
+    const numeros = Array.from({length:40}, (_,i) => String(18090000001+i));
+    for (const n of numeros) await buzon.recibir(mensaje("wamid.prueba."+n,n),atender);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(orden).toEqual(numeros.slice(0,5));
+    for (const i of [2,0,1]) await buzon.recibir(mensaje("wamid.prueba.otra"+i,numeros[i]),atender);
+    await vi.advanceTimersByTimeAsync(12000);
+    expect(orden).toEqual([...numeros,numeros[2],numeros[0],numeros[1]]);
+    expect(maximo).toBe(1);
+    expect(buzon.hilos.size).toBe(0);
+  });
+
+  it("agrupa los mensajes nuevos sin perder la posición de un chat que ya esperaba", async () => {
+    let soltar = () => {};
+    const espera = new Promise<void>(r => {soltar = r;});
+    const turnos: string[][] = [];
+    const atender = async (l: Lote, e: Ejecucion) => {
+      turnos.push(l.mensajes.map(m=>m.wamid));
+      if (l.telefono === "A") await espera;
+      buzon.empezarEnvio(e,l);
+    };
+    for (const n of ["A","B","C"]) await buzon.recibir(mensaje(n,n),atender);
+    await vi.advanceTimersByTimeAsync(2000);
+    await buzon.recibir(mensaje("B2","B"),atender);
+    await vi.advanceTimersByTimeAsync(2000);
+    soltar();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(turnos).toEqual([["A"],["B","B2"],["C"]]);
+  });
+
+  it("un cliente que sigue escribiendo no bloquea los chats listos", async () => {
+    await buzon.recibir(mensaje("a","A"),procesar);
+    await buzon.recibir(mensaje("b","B"),procesar);
+    await vi.advanceTimersByTimeAsync(1200);
+    await buzon.recibir(mensaje("a2","A"),procesar);
+    await vi.advanceTimersByTimeAsync(500);
+    expect(procesados.map(p=>p.lote.telefono)).toEqual(["B"]);
+    await vi.advanceTimersByTimeAsync(1200);
+    expect(procesados.map(p=>p.lote.telefono)).toEqual(["B","A"]);
+  });
+
+  it("si se interrumpe el primer chat, otro cliente listo recibe el siguiente turno", async () => {
+    const orden: string[] = [];
+    const atender = async (l: Lote, e: Ejecucion) => {
+      orden.push(l.mensajes.map(m=>m.wamid).join("+"));
+      if (orden.length === 1) {
+        await new Promise<void>(fin => e.controlador.signal.addEventListener("abort", () => fin()));
+        await new Promise(r=>setTimeout(r,100));
+      } else buzon.empezarEnvio(e,l);
+    };
+    await buzon.recibir(mensaje("a","A"),atender);
+    await buzon.recibir(mensaje("b","B"),atender);
+    await vi.advanceTimersByTimeAsync(2000);
+    await buzon.recibir(mensaje("a2","A"),atender);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(orden).toEqual(["a"]);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(orden).toEqual(["a","b","a+a2"]);
+  });
+
   it("procesa de uno en uno y sigue aunque uno falle", async () => {
     const orden: string[] = [];
     let terminarPrimero = () => {};

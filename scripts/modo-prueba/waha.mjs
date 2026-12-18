@@ -377,7 +377,7 @@ export async function crearConexionWaha(eventos, o) {
   const presencia = (presence, chatId) => indicar(`/api/${SESION}/presence`, {presence, chatId});
   function actividad(chatId, estado, turno, ids = []) {
     const anterior = activos.get(chatId);
-    if (estado === "paused" && (!anterior || anterior.turno !== turno)) return Promise.resolve();
+    if (estado === "paused" && (!anterior || anterior.turno !== turno)) return cola;
     if (anterior) clearTimeout(anterior.reloj);
     if (estado === "paused") activos.delete(chatId);
     else {
