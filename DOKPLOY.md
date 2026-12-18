@@ -10,6 +10,10 @@ La rama `dokploy` parte de `cuentas-Ailink/crm-whatsapp-sin-meta` en `f689f37`. 
 4. Abre `/entrar` y crea la contraseña con el código inicial. El código se usa al inicializar el volumen de ajustes y deja de ser válido al crear la contraseña. Retira la variable inicial después del alta.
 5. Configura el negocio y la clave del asistente. Para usar QR, acepta el aviso de WAHA, añade los números de prueba y vincula un teléfono dedicado. La integración es extraoficial y WhatsApp puede bloquear el número.
 
+## Turnos pendientes
+
+El CRM guarda los turnos en PGlite, en el volumen persistente `datos`. Al arrancar recupera los mensajes ya aceptados por su webhook y atiende un chat a la vez. Para WAHA, los turnos recuperados esperan la conexión de la cuenta original. Si se corta el proceso justo al iniciar un envío, la respuesta no se reenvía automáticamente porque WhatsApp pudo haberla recibido. El mensaje original queda en el historial.
+
 ## Actualizaciones y recuperación
 
 Antes de publicar cambios, ejecuta `pnpm install --frozen-lockfile`, `pnpm exec vitest run lib/acceso.test.ts lib/modo-prueba lib/sesion.test.ts` y `pnpm build`. Revisa el diff, sube el commit y comprueba que Dokploy despliega la misma revisión. Para revertir código usa `git revert` y despliega la nueva revisión.

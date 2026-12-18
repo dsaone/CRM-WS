@@ -19,8 +19,8 @@ export async function POST(request: Request) {
   const lead = await leerLead(typeof cuerpo.leadId === "string" ? cuerpo.leadId : "");
   if (!lead) return error(404, "Ese cliente ya no existe");
 
-  // Primero lo pendiente en memoria: si se procesara después, volvería a crear el lead.
-  buzon.olvidar(lead.telefono);
+  // Primero se retira el turno pendiente para que no vuelva a crear el lead.
+  await buzon.olvidar(lead.telefono);
   await guardarMutaciones([{ t: "borrar", leadId: lead.id, ts: Date.now() }]);
   return Response.json({ ok: true });
 }

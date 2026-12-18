@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // Al arrancar (instrumentation.ts): con WhatsApp por QR (WAHA) no se abre el túnel de ngrok aunque
 // haya clave; en la vía oficial, con clave, sí. Todo simulado: ni ngrok, ni Meta, ni WAHA.
 
+vi.mock("./buzon-arranque", () => ({ recuperarBuzon: vi.fn() }));
+
 const tunel = vi.hoisted(() => ({
   abrirTunel: vi.fn(async () => ({ abierto: true, url: "https://x.ngrok.app", error: null, desde: 1 })),
   tokenNgrok: vi.fn(() => "ngrok-de-prueba-1" as string | null),

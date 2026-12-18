@@ -24,6 +24,7 @@ import type {
   CambiosFicha,
   CambiosProyecto,
   Cierre,
+  Entrante,
   EstadoEntrega,
   EstadoLead,
   EstadoObra,
@@ -126,6 +127,14 @@ const ESQUEMA = [
     lead_id text REFERENCES leads(id) ON DELETE SET NULL
   )`,
   "CREATE TABLE IF NOT EXISTS mensajes_procesados (wamid text PRIMARY KEY)",
+  `CREATE TABLE IF NOT EXISTS buzon_pendiente (
+    orden bigint GENERATED ALWAYS AS IDENTITY,
+    wamid text PRIMARY KEY REFERENCES mensajes_procesados(wamid) ON DELETE CASCADE,
+    telefono text NOT NULL,
+    listo_en bigint NOT NULL,
+    mensaje jsonb NOT NULL
+  )`,
+  "CREATE INDEX IF NOT EXISTS buzon_pendiente_telefono_idx ON buzon_pendiente (telefono)",
   "CREATE TABLE IF NOT EXISTS ajustes (id integer PRIMARY KEY CHECK (id = 1), leads_prueba boolean NOT NULL)",
   // Columnas de la v1: silencio, origen del anuncio, cierre, estado de entrega y configuración del negocio.
   "ALTER TABLE leads ADD COLUMN IF NOT EXISTS silenciado_en bigint",
@@ -148,7 +157,7 @@ const ESQUEMA = [
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS instrucciones jsonb NOT NULL DEFAULT '{}'",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "ajustes"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1192,6 +1201,33 @@ export async function actualizarEntregas(cambios: CambioEntrega[]): Promise<numb
 /** Devuelve false si ese mensaje de Meta ya se había recibido antes. */
 export async function registrarMensaje(wamid: string): Promise<boolean> {
   return (await ejecutar("INSERT INTO mensajes_procesados (wamid) VALUES ($1) ON CONFLICT DO NOTHING", [wamid])) > 0;
+}
+
+/** Registra la recepción y el turno en una única escritura. Los duplicados no vuelven a la cola. */
+export async function guardarPendiente(mensaje: Entrante, listoEn: number): Promise<boolean> {
+  return (await ejecutar(
+    `WITH recibido AS (
+       INSERT INTO mensajes_procesados (wamid) VALUES ($1) ON CONFLICT DO NOTHING RETURNING wamid
+     )
+     INSERT INTO buzon_pendiente (wamid, telefono, listo_en, mensaje)
+     SELECT wamid, $2, $3, $4::jsonb FROM recibido`,
+    [mensaje.wamid, mensaje.telefono, listoEn, JSON.stringify(mensaje)],
+  )) > 0;
+}
+
+export async function leerPendientes(): Promise<{ mensaje: Entrante; listoEn: number }[]> {
+  const pendientes = await filas<{ mensaje: Entrante; listo_en: number | string }>(
+    "SELECT mensaje, listo_en FROM buzon_pendiente ORDER BY orden",
+  );
+  return pendientes.map(({ mensaje, listo_en }) => ({ mensaje, listoEn: Number(listo_en) }));
+}
+
+export async function retirarPendientes(ids: string[]): Promise<void> {
+  await ejecutar("DELETE FROM buzon_pendiente WHERE wamid IN (SELECT jsonb_array_elements_text($1::jsonb))", [JSON.stringify(ids)]);
+}
+
+export async function borrarPendientesDe(telefono: string): Promise<void> {
+  await ejecutar("DELETE FROM buzon_pendiente WHERE telefono = $1", [telefono]);
 }
 
 export async function guardarAjustes(ajustes: Ajustes): Promise<void> {

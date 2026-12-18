@@ -209,6 +209,13 @@ export type Mutacion =
 
 export interface ReferidoMeta { source_type?: string; source_id?: string; source_url?: string; headline?: string; body?: string; ctwa_clid?: string }
 
+export interface MensajeWaha {
+  id: string;
+  chat: string;
+  cuenta: string | null;
+  mime?: string;
+}
+
 export interface Entrante {
   wamid: string;
   telefono: string;
@@ -223,6 +230,8 @@ export interface Entrante {
   referido?: ReferidoMeta;
   /** Ms del reloj del servidor al llegar el webhook (la llegada y msPrimeraRespuesta). */
   recibidoEn?: number;
+  /** Datos del puente firmado para recuperar el chat y su audio tras reiniciar WAHA. */
+  waha?: MensajeWaha;
 }
 
 export interface CambioEntrega { wamid: string; estado: EstadoEntrega; ts: number; fallo?: string }

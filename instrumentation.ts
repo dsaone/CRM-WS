@@ -121,6 +121,8 @@ export async function register() {
         avisoRojo(`No se ha podido arrancar WhatsApp por QR (WAHA): ${error instanceof Error ? error.name : "error"}`);
       }
     }
+    const { recuperarBuzon } = await import("./lib/buzon-arranque");
+    recuperarBuzon();
     const [tunel, meta, modoPrueba, http] = await Promise.all([import("./lib/tunel"), import("./lib/meta"), import("./lib/modo-prueba"), import("node:http")]);
     // En modo servidor, la pregunta de «¿ya estás?» va con el Host del dominio (lo exige proxy.ts).
     const conHost = dominio && tunel.modoServidor() ? { host: dominio, pedir: http.request } : undefined;

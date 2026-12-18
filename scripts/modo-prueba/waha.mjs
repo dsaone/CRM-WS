@@ -417,6 +417,15 @@ export async function crearConexionWaha(eventos, o) {
   conectarWs();
 
   return {
+    recuperar(telefono, mensajes) {
+      const numero = unificar(telefono);
+      if (!chatDe.has(numero) && mensajes.length) chatDe.set(numero, mensajes.at(-1).chat);
+      for (const { id, chat, mime } of mensajes) {
+        const corto = idCorto(id);
+        if (!pasados.has(corto)) pasados.set(corto, { serializado: id, chat, audio: typeof mime === "string" && mime.startsWith("audio/") ? { mime } : null });
+      }
+      while (pasados.size > MAXIMO_PASADOS) pasados.delete(pasados.keys().next().value);
+    },
     actividad(telefono, estado, turno, ids) {
       return actividad(chatPara(telefono), estado, turno, ids);
     },

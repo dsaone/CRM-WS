@@ -8,7 +8,7 @@ import { leerModoPrueba, modoWhatsApp } from "@/lib/modo-prueba";
 import { estaPermitido } from "@/lib/modo-prueba-reglas";
 import { unificarTelefono } from "@/lib/negocio";
 import { procesarLote } from "@/lib/proceso";
-import type { CambioEntrega, Entrante, EstadoEntrega, ReferidoMeta } from "@/lib/tipos";
+import type { CambioEntrega, Entrante, EstadoEntrega, MensajeWaha, ReferidoMeta } from "@/lib/tipos";
 import { proveedorTranscripcion, transcribir } from "@/lib/transcripcion";
 
 // La única ruta accesible desde fuera. Contesta 200 al momento y el mensaje se procesa en segundo plano.
@@ -29,6 +29,7 @@ interface MensajeMeta {
   timestamp: string;
   type: string;
   text?: { body: string };
+  waha?: MensajeWaha;
   audio?: { id: string; mime_type?: string; voice?: boolean };
   /** Solo en el primer mensaje que llega desde un anuncio de clic a WhatsApp. */
   referral?: ReferidoMeta;
@@ -148,6 +149,7 @@ export async function POST(request: Request) {
         recibidoEn,
         ...(esAudio ? { mediaId: mensaje.audio?.id } : {}),
         ...(referido ? { referido } : {}),
+        ...(prueba && mensaje.waha ? { waha: mensaje.waha } : {}),
       };
       if (await buzon.recibir(entrante, procesarLote)) {
         log(`Mensaje de ${entrante.nombrePerfil || "cliente"}: ${recortar(entrante.texto)}`);

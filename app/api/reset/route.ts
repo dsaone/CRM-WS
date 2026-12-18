@@ -16,9 +16,10 @@ export async function POST(request: Request) {
   if (ejemplos !== undefined && ejemplos !== false) {
     return Response.json({ ok: false, error: "El campo «ejemplos» solo admite false" } satisfies ErrorApi, { status: 400 });
   }
-  buzon.reiniciar();
   try {
-    await reiniciarBd(opcionesSemilla(await configuracionParaPintar()), ejemplos === false ? { ejemplos: false } : undefined);
+    await buzon.reiniciar(async () => {
+      await reiniciarBd(opcionesSemilla(await configuracionParaPintar()), ejemplos === false ? { ejemplos: false } : undefined);
+    });
   } catch (error) {
     logError("al reiniciar la base de datos", error);
     const explicado = explicarBd(error);

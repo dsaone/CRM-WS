@@ -207,6 +207,18 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     expect(recibidos).toHaveLength(1);
   });
 
+  it("recupera el chat @lid del turno y exige la misma cuenta vinculada", async () => {
+    await vincular();
+    const chat = "111111111111111@lid";
+    const m = { id: `false_${chat}_3EB012345`, chat, cuenta: MOVIL, mime: "audio/ogg" };
+    const restaurar = (cuenta: string) => pedir("/graph/recuperar", { telefono: CLIENTE, mensajes: [{ ...m, cuenta }] });
+    expect((await restaurar("34600000002")).status).toBe(409);
+    expect((await restaurar(MOVIL)).status).toBe(200);
+    expect((await pedir("/graph/3EB012345")).status).toBe(200);
+    expect((await pedir("/graph/modo-prueba/messages", { to: CLIENTE, type: "text", text: { body: "Respuesta recuperada" } })).status).toBe(200);
+    expect(llamadasA("/api/sendText")[0].cuerpo).toMatchObject({ chatId: chat });
+  });
+
   it("@lid: con el teléfono en el mensaje (SenderAlt) o preguntando a WAHA; sin teléfono, no pasa", async () => {
     await vincular();
     entrante("111111111111111@lid", "Hola desde un lid", { _data: { Info: { Chat: "111111111111111@lid", Sender: "111111111111111@lid", SenderAlt: `${CLIENTE}@s.whatsapp.net`, PushName: "Laura" }, Message: { conversation: "Hola desde un lid" } } });

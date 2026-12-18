@@ -5,11 +5,15 @@ import type { Lote } from "./tipos";
 // El buzón solo necesita saber si un mensaje ya había llegado: esa parte de la base de datos se
 // prueba en bd.test.ts.
 const { vistos, esperas } = vi.hoisted(() => ({ vistos: new Set<string>(), esperas: new Map<string, Promise<void>>() }));
+const registrar = async (wamid: string) => {
+  await esperas.get(wamid);
+  return !vistos.has(wamid) && !!vistos.add(wamid);
+};
 vi.mock("./bd", () => ({
-  registrarMensaje: async (wamid: string) => {
-    await esperas.get(wamid);
-    return !vistos.has(wamid) && !!vistos.add(wamid);
-  },
+  registrarMensaje: (wamid: string) => registrar(wamid),
+  guardarPendiente: ({ wamid }: { wamid: string }) => registrar(wamid),
+  retirarPendientes: async () => {},
+  borrarPendientesDe: async () => {},
 }));
 
 /** Hace que apuntar ese mensaje en la base de datos tarde hasta que se llame a la función. */
@@ -28,9 +32,9 @@ const procesar = async (lote: Lote, ejecucion: Ejecucion) => {
   procesados.push({ lote, ejecucion });
 };
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.useFakeTimers();
-  buzon.reiniciar();
+  await buzon.reiniciar();
   vistos.clear();
   esperas.clear();
   procesados.length = 0;
@@ -94,7 +98,7 @@ describe("un mensaje nuevo mientras se contesta", () => {
     await buzon.recibir(mensaje("w1"), procesar);
     await vi.advanceTimersByTimeAsync(1_600);
     const [primero] = procesados;
-    buzon.empezarEnvio(primero.ejecucion, primero.lote);
+    await buzon.empezarEnvio(primero.ejecucion, primero.lote);
 
     await buzon.recibir(mensaje("w2"), procesar);
     expect(primero.ejecucion.controlador.signal.aborted).toBe(false);
@@ -130,7 +134,7 @@ describe("una persona coge la conversación", () => {
     await buzon.recibir(mensaje("w1"), procesar);
     await vi.advanceTimersByTimeAsync(1_600);
     const [primero] = procesados;
-    buzon.empezarEnvio(primero.ejecucion, primero.lote);
+    await buzon.empezarEnvio(primero.ejecucion, primero.lote);
 
     buzon.tomarControl("34612345678", procesar);
     expect(primero.ejecucion.controlador.signal.aborted).toBe(false);
@@ -149,7 +153,7 @@ describe("la cola", () => {
       maximo = Math.max(maximo, activos);
       orden.push(l.telefono);
       expect(l.mensajes.every(m => m.telefono === l.telefono)).toBe(true);
-      buzon.empezarEnvio(e,l);
+      await buzon.empezarEnvio(e,l);
       await new Promise(r => setTimeout(r, 250));
       activos--;
     };
@@ -171,7 +175,7 @@ describe("la cola", () => {
     const atender = async (l: Lote, e: Ejecucion) => {
       turnos.push(l.mensajes.map(m=>m.wamid));
       if (l.telefono === "A") await espera;
-      buzon.empezarEnvio(e,l);
+      await buzon.empezarEnvio(e,l);
     };
     for (const n of ["A","B","C"]) await buzon.recibir(mensaje(n,n),atender);
     await vi.advanceTimersByTimeAsync(2000);
@@ -200,7 +204,7 @@ describe("la cola", () => {
       if (orden.length === 1) {
         await new Promise<void>(fin => e.controlador.signal.addEventListener("abort", () => fin()));
         await new Promise(r=>setTimeout(r,100));
-      } else buzon.empezarEnvio(e,l);
+      } else await buzon.empezarEnvio(e,l);
     };
     await buzon.recibir(mensaje("a","A"),atender);
     await buzon.recibir(mensaje("b","B"),atender);
@@ -281,7 +285,7 @@ describe("olvidar un número (W13: borrar sus datos)", () => {
     await buzon.recibir(mensaje("w1"), procesar);
     await vi.advanceTimersByTimeAsync(1_600);
     const [primero] = procesados;
-    buzon.empezarEnvio(primero.ejecucion, primero.lote);
+    await buzon.empezarEnvio(primero.ejecucion, primero.lote);
     buzon.olvidar("34612345678");
     expect(primero.ejecucion.controlador.signal.aborted).toBe(false);
   });

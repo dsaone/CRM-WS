@@ -149,7 +149,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     // Las tres lecturas a la vez: con la base de datos en Supabase, cada una es un viaje por internet.
     const [leido, recientes, reservas] = await Promise.all([leerLead(leadId), mensajesDeClientesDesde(Date.now() - HORA_MS), leerReservas()]);
-    if (!leido) return;
+    if (!leido || senal.aborted) return;
     let lead: Lead = leido;
     const textoNuevo = entrantes
       .filter((e) => e.entendido)
@@ -199,7 +199,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       if (!ultimo.wamid.startsWith("wamid.prueba.")) void marcarLeido(ultimo.wamid, false);
       if (motivo === "persona" && pideBaja(textoNuevo)) await guardarMutaciones([{ t: "silencio", leadId, ts: Date.now() }]);
       log(motivo === "persona" ? `Sin respuesta, ya lo lleva una persona: ${lead.nombre}` : `Sin respuesta, es spam: ${lead.nombre}`);
-      buzon.empezarEnvio(ejecucion, lote);
+      if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       return;
     }
 
@@ -210,11 +210,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       if (pideBaja(textoNuevo)) mutaciones.push({ t: "silencio", leadId, ts });
       if (config.sistema.asistente.activo && !lead.silenciadoEn) {
         void marcarLeido(ultimo.wamid, false);
-        buzon.empezarEnvio(ejecucion, lote);
+        if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
         mutaciones.push(...(await enviarFija(frases.borrarDatos.replace("{negocio}", negocio))));
       } else {
         if (lead.silenciadoEn) void marcarLeido(ultimo.wamid, false);
-        buzon.empezarEnvio(ejecucion, lote);
+        if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       }
       await guardarMutaciones(mutaciones);
       log(`${MOTIVO_BORRAR_DATOS}: ${lead.nombre}`);
@@ -226,7 +226,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     if (motivo === "silencio") {
       void marcarLeido(ultimo.wamid, false);
       log(`Sin respuesta: ha pedido que no le escribamos (${lead.nombre})`);
-      buzon.empezarEnvio(ejecucion, lote);
+      if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       return;
     }
 
@@ -235,10 +235,10 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       const mutaciones: Mutacion[] = [{ t: "silencio", leadId, ts: Date.now() }];
       if (config.sistema.asistente.activo) {
         void marcarLeido(ultimo.wamid, false);
-        buzon.empezarEnvio(ejecucion, lote);
+        if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
         mutaciones.push(...(await enviarFija(frases.baja)));
       } else {
-        buzon.empezarEnvio(ejecucion, lote);
+        if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       }
       await guardarMutaciones(mutaciones);
       log(`Ha pedido que no le escribamos: ${lead.nombre}`);
@@ -247,7 +247,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     if (motivo === "pausa") {
       log(`Asistente en pausa: guardado sin responder (${lead.nombre})`);
-      buzon.empezarEnvio(ejecucion, lote);
+      if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       return;
     }
 
@@ -271,7 +271,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         );
         await guardarMutaciones([lead, ...otros].map((l): Mutacion => ({ t: "estado", leadId: l.id, estado: "spam", ts: ahora, motivo: spam.motivo })));
         logAviso(`Spam, no se contesta: ${lead.nombre}. ${spam.motivo}${otros.length ? ` (y ${otros.length} más con el mismo texto)` : ""}`);
-        buzon.empezarEnvio(ejecucion, lote);
+        if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
         return;
       }
     }
@@ -310,7 +310,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       const ahoraActiva = await configuracionActiva().catch(() => null);
       if (ahoraActiva && !ahoraActiva.config.sistema.asistente.activo) {
         log(`Asistente en pausa: guardado sin responder (${lead.nombre})`);
-        buzon.empezarEnvio(ejecucion, lote);
+        if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
         return;
       }
       if (senal.aborted) return;
@@ -322,7 +322,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       texto = presentar(texto, lead, config, negocio);
 
       // Punto sin retorno: a partir de aquí, lo que entre será un lote nuevo.
-      buzon.empezarEnvio(ejecucion, lote);
+      if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       let wamid: string;
       try {
         wamid = await enviarTexto(lote.telefono, texto);
@@ -360,6 +360,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       await parar?.();
     }
   } catch (error) {
-    logError(`al procesar un mensaje de ${enmascararTelefono(lote.telefono)}`, error);
+    if (!ejecucion.enviando && !senal.aborted) throw error;
+    if (ejecucion.enviando) logError(`al procesar un mensaje de ${enmascararTelefono(lote.telefono)}`, error);
   }
 }

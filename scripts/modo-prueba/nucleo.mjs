@@ -19,6 +19,10 @@ import {
   hostLocal,
   idDeWamid,
   mensajeMeta,
+  esLid,
+  idCorto,
+  telefonoDeJid,
+  unificar,
   wamidDe,
 } from "./traducir.mjs";
 
@@ -34,6 +38,7 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  *   enviar(telefono: string, texto: string): Promise<string>,
  *   leer(id: string, escribiendo: boolean): Promise<void>,
  *   descargar(id: string): Promise<{ datos: Buffer, mime: string } | null>,
+ *   recuperar?(telefono: string, mensajes: { id: string; chat: string; mime?: string }[]): void,
  *   mimeDe(id: string): string | null,
  *   cerrarSesion(): Promise<void>,
  *   parar(): Promise<void>,
@@ -66,13 +71,16 @@ export async function arrancarNucleo(o) {
 
   async function pasarAlWebhook(telefono, nombre, mensaje) {
     const cuerpo = JSON.stringify(cuerpoWebhook(telefono, nombre, mensaje));
-    const enviar = () =>
-      fetch(o.urlWebhook, {
+    const enviar = async () => {
+      const respuesta = await fetch(o.urlWebhook, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Hub-Signature-256": firma(cuerpo, secreto()) },
         body: cuerpo,
         signal: AbortSignal.timeout(TIEMPO_WEBHOOK_MS),
       });
+      if (respuesta.status >= 500) throw new Error("El CRM aún no puede guardar el mensaje");
+      return respuesta;
+    };
     try {
       const r = await enviar().catch(async () => {
         // El CRM puede estar arrancando: un segundo intento antes de darlo por perdido.
@@ -80,8 +88,10 @@ export async function arrancarNucleo(o) {
         return enviar();
       });
       if (!r.ok) o.log(`El CRM ha respondido ${r.status} a un mensaje de WhatsApp por QR`);
+      return r.ok;
     } catch {
       o.log("El CRM no contesta: se ha perdido un mensaje de WhatsApp por QR. Escríbelo otra vez en un momento.");
+      return false;
     }
   }
 
@@ -94,8 +104,8 @@ export async function arrancarNucleo(o) {
       if (!telefono || !estaPermitido(telefono, permitidos())) return false;
       const mensaje = mensajeMeta(m, telefono);
       if (!mensaje) return false;
-      await pasarAlWebhook(telefono, nombre, mensaje);
-      return true;
+      const waha = { id: m.id, chat: m.from, cuenta: estado.numero, ...(mensaje.audio?.mime_type ? { mime: mensaje.audio.mime_type } : {}) };
+      return pasarAlWebhook(telefono, nombre, { ...mensaje, waha });
     },
   };
 
@@ -144,6 +154,19 @@ export async function arrancarNucleo(o) {
       const ruta = (req.url ?? "/").split("?")[0];
 
       if (req.method === "GET" && ruta === "/estado") return json(200, estado);
+
+      if (req.method === "POST" && ruta === "/graph/recuperar") {
+        const d = await leerCuerpo();
+        if (!d || !estaPermitido(d.telefono, permitidos()) || !Array.isArray(d.mensajes)) return json(403, errorGraph(NO_PERMITIDO));
+        if (estado.fase !== "conectado") return json(503, errorGraph("Sin conexión"));
+        for (const m of d.mensajes) {
+          const telefono = telefonoDeJid(m?.chat);
+          if (!idCorto(m?.id) || m.id.length > 256 || !(esLid(m.chat) || (telefono && unificar(telefono) === unificar(d.telefono)))) return json(400, {});
+          if (m.cuenta && unificar(m.cuenta) !== unificar(estado.numero)) return json(409, {});
+        }
+        conexion.recuperar?.(d.telefono, d.mensajes);
+        return json(200, { ok: true });
+      }
 
       if (req.method === "POST" && (ruta === "/graph/actividad" || ruta === "/graph/voz")) {
         const d = await leerCuerpo();

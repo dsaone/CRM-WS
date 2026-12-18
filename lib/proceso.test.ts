@@ -50,6 +50,7 @@ vi.mock("./bd", () => ({
     [...bd.leads.values()].flatMap((l) => l.mensajes.filter((m) => m.de === "cliente").map((m) => ({ telefono: l.telefono, texto: m.texto, ts: m.ts }))),
   ),
   registrarMensaje: vi.fn(async () => true),
+  retirarPendientes: vi.fn(async () => {}),
 }));
 
 vi.mock("./whatsapp", async (original) => ({
