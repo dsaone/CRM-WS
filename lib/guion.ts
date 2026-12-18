@@ -370,7 +370,7 @@ export function revisarRespuesta(r: RevisionRespuesta): string | null {
 
 /** Si ningún mensaje del asistente se ha presentado aún como «asistente virtual». */
 export function necesitaPresentacion(mensajes: Mensaje[]): boolean {
-  return !mensajes.some((m) => m.de === "agente" && normalizar(m.texto).includes("asistente virtual"));
+  return !mensajes.some((m) => m.de === "agente" && m.entrega !== "fallido" && normalizar(m.texto).includes("asistente virtual"));
 }
 
 const SALUDO = /^\s*¡?\s*(?:hola|buenas(?:\s+(?:tardes|noches))?|buenos\s+d[ií]as)\b[^.!?¿¡]*[.!?]?/i;

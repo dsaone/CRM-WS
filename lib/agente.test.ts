@@ -54,6 +54,37 @@ const entrada = (l: Lead, m: MockLanguageModelV4) => ({
   modelo: m,
 });
 
+describe("fechas fuera de la agenda", () => {
+  it.each(["Para el 2039", "Para el 21 pero del 2039", "Quiero una cita el 2039-12-21", "Quiero una cita para 2039"])(
+    "contesta a %s sin consultar el modelo ni proponer otra cita",
+    async peticion => {
+      const m = modelo(texto("Te propongo mañana a las 10:00."));
+      const l = lead({ mensajes: [
+        { id: "1", de: "agente", texto: "¿Para cuándo le gustaría empezar?", ts: 1 },
+        { id: "2", de: "cliente", texto: peticion, ts: 2 },
+      ] });
+      const salida = await ejecutarAgente(entrada(l, m));
+      expect(salida.texto).toContain("2039");
+      expect(salida.texto).toContain("La agenda todavía no está abierta");
+      expect(salida.texto).not.toContain("10:00");
+      expect(salida.mutaciones).toEqual([]);
+      expect(m.doGenerateCalls).toHaveLength(0);
+    },
+  );
+
+  it("200 metro sigue el flujo normal como respuesta sobre el tamaño", async () => {
+    const m = modelo(texto("Gracias. ¿Para cuándo le gustaría empezar?"));
+    const l = lead({ mensajes: [
+      { id: "1", de: "agente", texto: "¿De qué tamaño es el espacio?", ts: 1 },
+      { id: "2", de: "cliente", texto: "200 metro", ts: 2 },
+    ] });
+    const salida = await ejecutarAgente(entrada(l, m));
+    expect(salida.texto).toContain("¿Para cuándo");
+    expect(m.doGenerateCalls).toHaveLength(1);
+    expect(salida.mutaciones).toEqual([]);
+  });
+});
+
 describe("herramientas", () => {
   it("ver_huecos guarda los huecos ofrecidos", async () => {
     const salida = await ejecutarAgente(
@@ -421,7 +452,7 @@ describe("configuración del negocio", () => {
       await ejecutarAgente({ ...conConfig(lead(), ver, config), reservas });
       expect(JSON.stringify(ver.doGenerateCalls[1].prompt)).toContain(nota);
 
-      const reservar = modelo(herramienta("reservar_visita", { hueco: "2026-11-04T10:00" }), texto("Ahora mismo lo miro."));
+      const reservar = modelo(herramienta("reservar_visita", { hueco: "2026-11-03T12:30" }), texto("Ahora mismo lo miro."));
       await ejecutarAgente({ ...conConfig(lead(), reservar, config), reservas });
       const resultado = JSON.stringify(reservar.doGenerateCalls[1].prompt);
       expect(resultado).toContain("huecos_reales");

@@ -1,7 +1,7 @@
 import { escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
-import { ejecutarAgente, type SalidaAgente } from "./agente";
+import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
 import { guardarMutaciones, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
@@ -56,6 +56,9 @@ function estadoHttp(error: unknown): { status?: number; mensaje?: string } {
 
 /** Por qué no ha podido contestar Claude. Sin estado HTTP (descartada dos veces, tiempo agotado), «Algo ha fallado». */
 function falloDelModelo(error: unknown): ErrorExplicado {
+  if (error instanceof RespuestaDescartada) {
+    return { ...explicar("desconocido"), titulo: "La respuesta del asistente no pasó la validación" };
+  }
   const { status, mensaje } = estadoHttp(error);
   const p = leerIA().activo;
   if (p !== "anthropic") {

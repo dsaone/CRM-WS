@@ -264,7 +264,7 @@ describe("probarAsistente", () => {
       }),
       ahora: AHORA,
     });
-    expect(fallo.texto).toContain("Perdona, se me ha cortado. ¿Me lo repites?");
+    expect(fallo.texto).toContain("Recibí tu mensaje. Ahora mismo no pude preparar una respuesta.");
     expect(fallo.fallo).toBe("Claude no responde");
     expect(whatsapp.enviarTexto).not.toHaveBeenCalled();
     expect(whatsapp.enviarPlantilla).not.toHaveBeenCalled();

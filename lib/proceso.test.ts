@@ -62,7 +62,9 @@ vi.mock("./whatsapp", async (original) => ({
 vi.mock("./aviso", () => ({ avisarComercial: vi.fn(async () => undefined) }));
 vi.mock("./transcripcion", () => ({ transcribir: vi.fn(async () => "") }));
 vi.mock("./configuracion-servidor", () => ({ configuracionActiva: vi.fn() }));
-vi.mock("./agente", () => ({ ejecutarAgente: vi.fn() }));
+vi.mock("./agente", async original => ({
+  ...(await original<typeof import("./agente")>()), ejecutarAgente: vi.fn(),
+}));
 vi.mock("./eventos", async (original) => ({
   ...(await original<typeof import("./eventos")>()),
   avisarLlegada: vi.fn(),
@@ -70,7 +72,7 @@ vi.mock("./eventos", async (original) => ({
   marcarEscribiendo: vi.fn(),
 }));
 
-const { ejecutarAgente } = await import("./agente");
+const { ejecutarAgente, RespuestaDescartada } = await import("./agente");
 const { avisarComercial } = await import("./aviso");
 const { configuracionActiva } = await import("./configuracion-servidor");
 const eventos = await import("./eventos");
@@ -324,7 +326,7 @@ describe("procesarLote", () => {
   it("si Claude falla: disculpa, historial de respuesta de respaldo y llegada-fallida en un lead nuevo", async () => {
     vi.mocked(ejecutarAgente).mockRejectedValue(Object.assign(new Error("Overloaded"), { statusCode: 529 }));
     await procesar(lote("Hola", { recibidoEn: Date.now() }));
-    expect(enviados()).toEqual([`${PRESENTACION} Perdona, se me ha cortado. ¿Me lo repites?`]);
+    expect(enviados()).toEqual([`${PRESENTACION} Recibí tu mensaje. Ahora mismo no pude preparar una respuesta.`]);
     expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "El asistente envió una respuesta de respaldo. Claude está saturado ahora mismo" }));
     expect(eventos.avisarLlegadaFallida).toHaveBeenCalledWith({ leadId: LEAD_ID, nombre: "Laura", codigo: "claude.ocupado", texto: "Claude está saturado ahora mismo" });
 
@@ -338,6 +340,16 @@ describe("procesarLote", () => {
     vi.mocked(ejecutarAgente).mockRejectedValue(new Error("envoltorio", { cause: { statusCode: 401, message: "invalid x-api-key" } }));
     await procesar(lote("¿Sigues?"));
     expect(mutaciones()).toContainEqual(expect.objectContaining({ t: "actividad", texto: "El asistente envió una respuesta de respaldo. Esa clave no es válida" }));
+  });
+
+  it("distingue una respuesta descartada de un corte de WhatsApp", async () => {
+    vi.mocked(ejecutarAgente).mockRejectedValue(new RespuestaDescartada("hora inventada"));
+    await procesar(lote("¿Qué fechas tienen?"));
+    expect(enviados()[0]).toContain("Recibí tu mensaje.");
+    expect(enviados()[0]).not.toContain("¿Me lo repites?");
+    expect(mutaciones()).toContainEqual(expect.objectContaining({
+      t: "actividad", texto: "El asistente envió una respuesta de respaldo. La respuesta del asistente no pasó la validación",
+    }));
   });
 
   it("si Meta falla al enviar: historial y nada más", async () => {

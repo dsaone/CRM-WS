@@ -165,7 +165,11 @@ function resolverSinRed(e: { perfil: { id: string; nombre: string; hash: string 
   const frases = {} as FrasesFijas;
   for (const clave of CLAVES_FRASES) {
     const guardadaFrase = esObjeto(frasesGuardadas) ? frasesGuardadas[clave] : undefined;
-    frases[clave] = typeof guardadaFrase === "string" ? guardadaFrase : trato === "usted" ? FRASES_USTED[clave] : p.agente.frases[clave];
+    const falloAnterior = clave === "fallo" && (
+      guardadaFrase === "Perdona, se me ha cortado. ¿Me lo repites?" ||
+      guardadaFrase === "Disculpe, se me ha cortado. ¿Me lo repite?"
+    );
+    frases[clave] = typeof guardadaFrase === "string" && !falloAnterior ? guardadaFrase : trato === "usted" ? FRASES_USTED[clave] : p.agente.frases[clave];
   }
   const agente: ReglasAgente = { ...mezclar(p.agente, restoAgente), trato, frases };
 

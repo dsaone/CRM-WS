@@ -119,7 +119,7 @@ export const PLANTILLA_GENERAL: Plantilla = { nombre: "solicitud_general", idiom
 export const CUERPOS_CONOCIDOS: Record<string, string> = { solicitud_recibida: CUERPO_POR_DEFECTO, solicitud_general: CUERPO_GENERAL };
 export const FRASES_POR_DEFECTO: FrasesFijas = {
   pase: "Entendido, te paso con un compañero del equipo, que te escribe en cuanto pueda.",
-  fallo: "Perdona, se me ha cortado. ¿Me lo repites?",
+  fallo: "Recibí tu mensaje. Ahora mismo no pude preparar una respuesta.",
   noTexto: "¿Me lo puedes escribir? Así no se me escapa nada",
   audio: "Perdona, no se me ha oído bien el audio. ¿Me lo mandas otra vez o me lo escribes?",
   baja: "Entendido: no te escribiremos más por aquí. Si algún día lo necesitas, escríbenos y te atendemos.",
@@ -128,7 +128,7 @@ export const FRASES_POR_DEFECTO: FrasesFijas = {
 };
 export const FRASES_USTED: FrasesFijas = {
   pase: "Entendido, le paso con un compañero del equipo, que le escribe en cuanto pueda.",
-  fallo: "Disculpe, se me ha cortado. ¿Me lo repite?",
+  fallo: "Recibí su mensaje. Ahora mismo no pude preparar una respuesta.",
   noTexto: "¿Me lo puede escribir? Así no se me escapa nada",
   audio: "Disculpe, no se ha oído bien el audio. ¿Me lo manda otra vez o me lo escribe?",
   baja: "Entendido: no le escribiremos más por aquí. Si algún día lo necesita, escríbanos y le atendemos.",

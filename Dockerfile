@@ -8,7 +8,7 @@ COPY . .
 # Verificar los permisos Unix con un usuario sin privilegios y PGlite en memoria.
 RUN install -d -o node -g node node_modules/.vite-temp node_modules/.vite node_modules/.vitest-cache
 USER node
-RUN node_modules/.bin/vitest run --maxWorkers=1 --no-cache --testTimeout=30000 lib/claves.test.ts lib/copias.test.ts lib/configuracion-servidor.test.ts lib/instrumentation.test.ts lib/motor-ia.test.ts lib/acceso.test.ts lib/buzon.test.ts lib/buzon-persistencia.test.ts lib/cola-panel.test.ts lib/reintentar-respuesta.test.ts lib/proceso.test.ts lib/modo-prueba-waha.test.ts
+RUN node_modules/.bin/vitest run --maxWorkers=1 --no-cache --testTimeout=30000 lib/claves.test.ts lib/copias.test.ts lib/configuracion-servidor.test.ts lib/instrumentation.test.ts lib/motor-ia.test.ts lib/acceso.test.ts lib/buzon.test.ts lib/buzon-persistencia.test.ts lib/cola-panel.test.ts lib/reintentar-respuesta.test.ts lib/invariantes.test.ts lib/agenda.test.ts lib/agente.test.ts lib/proceso.test.ts lib/modo-prueba-waha.test.ts
 USER root
 RUN pnpm build
 

@@ -190,6 +190,18 @@ describe("notas", () => {
     );
   });
 
+  it("una fecha fuera del horizonte no devuelve citas de otro año", () => {
+    const r = reglas({ diasAbiertos: [0, 1, 2, 3, 4, 5, 6], diasVista: 7 });
+    const resultado = buscarHuecos([], LUNES, { dia: "2039-12-21" }, r);
+    expect(resultado.huecos).toEqual([]);
+    expect(resultado.nota).toContain("La agenda llega hasta el 9 de noviembre de 2026");
+    expect(huecoLibre("2039-12-21T10:00", [], LUNES, undefined, r)).toBe(false);
+  });
+
+  it("una fecha imposible no devuelve horas hasta aclarar el día", () => {
+    expect(buscarHuecos([], LUNES, { dia: "2026-11-31" }).huecos).toEqual([]);
+  });
+
   it("una búsqueda de día y hora que da un hueco no lleva nota", () => {
     const resultado = buscarHuecos([], LUNES, { dia: "2026-11-05", hora: "17:00" });
     expect(resultado.huecos.map((h) => h.id)).toEqual(["2026-11-05T17:00"]);

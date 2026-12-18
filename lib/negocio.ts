@@ -249,7 +249,7 @@ export interface MensajeModelo {
  */
 export function normalizarHistorial(mensajes: Mensaje[]): MensajeModelo[] {
   const salida: MensajeModelo[] = [];
-  const recientes = mensajes.slice(-30);
+  const recientes = mensajes.filter(m => m.entrega !== "fallido").slice(-30);
   for (const m of recientes) {
     const role = m.de === "cliente" ? "user" : "assistant";
     const texto = m.audio ? `[nota de voz] ${m.texto}` : m.texto;

@@ -248,6 +248,38 @@ function diaDe(huecoId: string): string {
   return huecoId.split("T")[0];
 }
 
+function diasEnAgenda(ahora: Date, r: ReglasAgenda): string[] {
+  return diasAbiertos(fechaEn(ahora, r.zona).fecha, r.diasVista, r, r.desdeDias);
+}
+
+export function ultimoDiaAgenda(ahora: Date, r: ReglasAgenda): string | undefined {
+  return diasEnAgenda(ahora, r).at(-1);
+}
+
+export function textoLimiteAgenda(fecha: string): string {
+  const [ano, mes, dia] = fecha.split("-").map(Number);
+  return `${dia} de ${MESES_LARGOS[mes - 1]} de ${ano}`;
+}
+
+/** Solo detecta una fecha explícita o un año dicho como respuesta de fecha, sin tratar cifras sueltas como fechas. */
+export function fechaLejanaPedida(texto: string, limite: string): string | undefined {
+  const solicitud = texto.trim().replace(/[.!?]+$/, "").trim();
+  const iso = solicitud.match(/\b(\d{4}-\d{2}-\d{2})(?=\b|T\d)/);
+  if (iso && fechaReal(iso[1]) && iso[1] > limite) return textoLimiteAgenda(iso[1]);
+
+  const fechaLatina = solicitud.match(/\b(\d{1,2})\/(\d{1,2})\/(20\d{2}|21\d{2})\b/);
+  if (fechaLatina) {
+    const fecha = `${fechaLatina[3]}-${fechaLatina[2].padStart(2, "0")}-${fechaLatina[1].padStart(2, "0")}`;
+    if (fechaReal(fecha) && fecha > limite) return textoLimiteAgenda(fecha);
+  }
+
+  if (/^\d{4}$/.test(solicitud)) return undefined;
+  const anoConCita = solicitud.match(/\b(?:cita|visita|turno|reserva)\b[^\n.!?]{0,50}\b(?:para|en)\s+(?:el\s+)?(?:año\s+)?(20\d{2}|21\d{2})$/iu)?.[1];
+  const ano = anoConCita ?? solicitud.match(/^(?:(?:para|en)\s+(?:el\s+)?|el\s+)?(?:\d{1,2}(?:\s+de\s+[a-z]+)?\s+(?:pero\s+)?(?:del?|en)\s+)?(?:año\s+)?(20\d{2}|21\d{2})$/iu)?.[1];
+  if (ano && ano > limite.slice(0, 4)) return ano;
+  return undefined;
+}
+
 /**
  * Todos los huecos libres en orden: los días abiertos a la vista por cada hora de la rejilla, sin los
  * reservados y solo después del momento mínimo (una cita de hoy necesita la antelación).
@@ -256,7 +288,7 @@ function libres(reservas: Reserva[], ahora: Date, r: ReglasAgenda): string[] {
   const ocupados = new Set(reservas.map((x) => x.huecoId));
   const minimo = momentoMinimo(ahora, r);
   const horas = todasLasHoras(r);
-  return diasAbiertos(fechaEn(ahora, r.zona).fecha, r.diasVista, r, r.desdeDias)
+  return diasEnAgenda(ahora, r)
     .flatMap((dia) => horas.map((hora) => `${dia}T${hora}`))
     .filter((id) => !ocupados.has(id) && id > minimo);
 }
@@ -318,6 +350,10 @@ export function buscarHuecos(
   r: ReglasAgenda = REGLAS_POR_DEFECTO,
   cita: Sustantivo = VOCABULARIO_REFORMAS.cita,
 ): { huecos: Hueco[]; nota?: string } {
+  const limite = preferencia.dia ? ultimoDiaAgenda(ahora, r) : undefined;
+  if (limite && fechaReal(preferencia.dia) && preferencia.dia > limite) {
+    return { huecos: [], nota: `La agenda llega hasta el ${textoLimiteAgenda(limite)}. Explica que aún no hay disponibilidad para la fecha pedida y pregunta si le interesa otra más próxima.` };
+  }
   const todos = libres(reservas, ahora, r);
   if (todos.length === 0) {
     return {
@@ -334,8 +370,8 @@ export function buscarHuecos(
   const hora = preferencia.hora?.trim().match(/^(\d{1,2})(?:[:.h](\d{2}))?$/);
   const horaPedida = hora ? `${hora[1].padStart(2, "0")}:${hora[2] ?? "00"}` : undefined;
   if (!dia && !horaPedida && !franjaPedida) return conAviso({ huecos: elegirDos(todos, r) });
-  if (dia && !/^\d{4}-\d{2}-\d{2}$/.test(dia)) {
-    return conAviso({ huecos: elegirDos(todos, r), nota: "Para buscar un día, pásalo como AAAA-MM-DD. Mientras, estos son los más próximos." });
+  if (dia && !fechaReal(dia)) {
+    return { huecos: [], nota: "La fecha indicada no es válida. Confirma el día y el mes con el cliente y usa el formato AAAA-MM-DD antes de ofrecer huecos." };
   }
 
   const candidatos = todos.filter(
@@ -381,7 +417,8 @@ export function huecoLibre(huecoId: string, reservas: Reserva[], ahora: Date, le
     const { fecha, hora } = fechaMadrid(ahora);
     return !ocupado && huecoId > `${fecha}T${hora}`;
   }
-  return !ocupado && huecoId > momentoMinimo(ahora, r) && encaja(huecoId, r);
+  const limite = ultimoDiaAgenda(ahora, r);
+  return !!limite && !ocupado && diaDe(huecoId) <= limite && huecoId > momentoMinimo(ahora, r) && encaja(huecoId, r);
 }
 
 // ---- Textos de las reglas ----
