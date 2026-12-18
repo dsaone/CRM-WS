@@ -1104,8 +1104,13 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
   } else if (m.t === "huecos") {
     await c.ejecutar("UPDATE leads SET huecos_ofrecidos = $1::text::jsonb WHERE id = $2", [json(m.huecos), leadId]);
   } else if (m.t === "ficha") {
+    if (m.nombreAnterior !== undefined) {
+      const [actual] = await c.filas<{ nombre: string }>("SELECT nombre FROM leads WHERE id = $1", [leadId]);
+      if (actual?.nombre !== m.nombreAnterior) return; // El equipo lo cambió mientras respondía el asistente.
+    }
     await editarFicha(c, leadId, m.cambios);
-    await registrarActividad(c, leadId, crypto.randomUUID(), textoFicha(m.cambios), Date.now());
+    await registrarActividad(c, leadId, crypto.randomUUID(),
+      m.nombreAnterior !== undefined ? "El asistente actualizó el nombre del cliente" : textoFicha(m.cambios), Date.now());
   } else if (m.t === "cancelar") {
     const anterior = await visitaActual(c, leadId);
     await c.ejecutar("DELETE FROM visitas WHERE lead_id = $1", [leadId]);
@@ -1187,7 +1192,7 @@ export async function guardarMutaciones(mutaciones: Mutacion[]): Promise<void> {
   if (mutaciones.length) avisarCambio("leads");
 }
 
-/** Lo que Meta dice de cada mensaje enviado. Solo avanza: un «entregado» que llega tras «leído» no cuenta. */
+/** El estado de un mensaje enviado solo avanza, aunque los eventos lleguen desordenados. */
 const RANGO_ENTREGA: Record<EstadoEntrega, number> = { enviado: 1, fallido: 2, entregado: 3, leido: 4 };
 const rangoSql = (columna: string) =>
   `CASE ${columna} WHEN 'enviado' THEN 1 WHEN 'fallido' THEN 2 WHEN 'entregado' THEN 3 WHEN 'leido' THEN 4 ELSE 0 END`;
@@ -1218,6 +1223,11 @@ export async function actualizarEntregas(cambios: CambioEntrega[]): Promise<numb
   );
   if (cambiados > 0) avisarCambio("leads");
   return cambiados;
+}
+
+export async function existeMensajeEnviado(id: string): Promise<boolean> {
+  const [mensaje] = await filas("SELECT 1 FROM mensajes WHERE id = $1 AND de = 'agente' LIMIT 1", [id]);
+  return !!mensaje;
 }
 
 /** Reserva un único intento en disco. La verificación y la reserva forman una escritura atómica. */

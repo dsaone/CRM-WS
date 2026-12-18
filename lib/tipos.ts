@@ -195,7 +195,7 @@ export type Mutacion =
   | { t: "dato"; leadId: string; campo: string; valor: string; ts: number }
   | { t: "estado"; leadId: string; estado: EstadoLead; ts: number; motivo?: string }
   | { t: "huecos"; leadId: string; huecos: Hueco[] }
-  | { t: "ficha"; leadId: string; cambios: CambiosFicha }
+  | { t: "ficha"; leadId: string; cambios: CambiosFicha; nombreAnterior?: string }
   | { t: "reserva"; reserva: Reserva; hueco: Hueco; ts: number }
   | { t: "cancelar"; leadId: string; ts: number }
   | { t: "nota"; leadId: string; nota: Nota }

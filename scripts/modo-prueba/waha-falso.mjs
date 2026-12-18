@@ -183,6 +183,9 @@ export async function arrancarWahaFalso(o = {}) {
       mensajes.set(payload.id, payload);
       evento("message.any", payload);
     },
+    acuse(payload) {
+      evento("message.ack", payload);
+    },
     /** Corta los WebSocket abiertos (como un reinicio de WAHA). */
     cortarWs() {
       for (const socket of clientes) socket.destroy();

@@ -342,7 +342,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       } else {
         try {
           const tienda = await catalogoTienda();
-          salida = await ejecutarAgente({ ...entradaParaAgente({ perfil, config, lead, reservas, senal }), tienda });
+          const textoParaNombre = entrantes
+            .filter((e, i) => e.entendido && lote.mensajes[i].tipo !== "imagen")
+            .map(e => e.mensaje.texto)
+            .join("\n");
+          salida = await ejecutarAgente({ ...entradaParaAgente({ perfil, config, lead, reservas, senal }), tienda, textoParaNombre });
           texto = salida.texto;
         } catch (error) {
           if (senal.aborted) return;

@@ -4,7 +4,7 @@
 //
 //   - la sesión «default»: se crea y se arranca si hace falta, y se reintenta sola si falla;
 //   - el QR, por la API (el texto del código, que el CRM pinta), mientras WhatsApp lo pide;
-//   - los eventos, por WebSocket (session.status y message.any), con reconexión: sin webhooks, así
+//   - los eventos y confirmaciones, por WebSocket, con reconexión: sin webhooks, así
 //     WAHA no tiene que llegar a ningún sitio y no hace falta abrir nada;
 //   - enviar texto, «leído», «escribiendo…» y descargar las notas de voz.
 //
@@ -259,6 +259,7 @@ export async function crearConexionWaha(eventos, o) {
     url.searchParams.set("session", SESION);
     url.searchParams.append("events", "session.status");
     url.searchParams.append("events", "message.any");
+    url.searchParams.append("events", "message.ack");
     let abierto = false;
     try {
       ws = new ClaseWs(url.href);
@@ -310,7 +311,8 @@ export async function crearConexionWaha(eventos, o) {
       if (evento?.event === "session.status") {
         eventosEstado++;
         void alEstado(evento.payload?.status, evento.me ?? evento.payload?.me);
-      } else if (evento?.event === "message.any" || evento?.event === "message") void alMensaje(evento.payload, evento.me);
+      } else if (evento?.event === "message.ack") void alAcuse(evento.payload);
+      else if (evento?.event === "message.any" || evento?.event === "message") void alMensaje(evento.payload, evento.me);
     };
     ws.onclose = alCerrar;
     ws.onerror = () => {
@@ -319,6 +321,22 @@ export async function crearConexionWaha(eventos, o) {
   }
 
   // ---- Los mensajes ----
+
+  async function alAcuse(m) {
+    if (!m || m.fromMe !== true || typeof m.id !== "string") return;
+    const [, chat] = m.id.split("_");
+    const id = idCorto(m.id);
+    if (!id || (!telefonoDeJid(chat) && !esLid(chat))) return;
+    const estados = { SERVER: "sent", DEVICE: "delivered", READ: "read", PLAYED: "read" };
+    const status = estados[m.ackName] ?? [undefined, "sent", "delivered", "read", "read"][m.ack];
+    if (typeof status !== "string") return;
+    try {
+      const telefono = await telefonoDe({ ...m, from: chat });
+      if (telefono && !parando) await eventos.alAcuse?.({ id, status }, telefono);
+    } catch {
+      o.log("No se pudo registrar una confirmación de WhatsApp");
+    }
+  }
 
   /** El teléfono de quien escribe, también si WhatsApp lo da como @lid. */
   async function telefonoDe(m) {

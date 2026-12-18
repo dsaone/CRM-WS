@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { actualizarEntregas } from "@/lib/bd";
+import { actualizarEntregas, existeMensajeEnviado } from "@/lib/bd";
 import { buzon } from "@/lib/buzon";
 import { explicarMeta } from "@/lib/errores";
 import { registrarWebhook } from "@/lib/eventos";
@@ -72,8 +72,8 @@ function referidoDe(r: unknown): ReferidoMeta | undefined {
 
 /** Lo que Meta dice de un mensaje enviado: enviado, entregado, leído o fallido (con el motivo en español). */
 function cambioDe(e: EstadoMeta): CambioEntrega | null {
-  const estado = ESTADOS[e?.status];
-  if (!estado || typeof e.id !== "string" || !e.id) return null;
+  if (!e || !Object.hasOwn(ESTADOS, e.status) || typeof e.id !== "string" || !e.id) return null;
+  const estado = ESTADOS[e.status];
   const cambio: CambioEntrega = { wamid: e.id, estado, ts: Number(e.timestamp) * 1000 || Date.now() };
   if (estado === "fallido") {
     const error = e.errors?.[0];
@@ -124,11 +124,19 @@ export async function POST(request: Request) {
 
   // Los avisos de estado: nunca provocan una respuesta.
   const cambios = valores.flatMap((v) => v?.statuses ?? []).map(cambioDe).filter((c): c is CambioEntrega => c !== null);
-  if (cambios.length) {
+  const acuseWaha = prueba && cambios.length === 1 && cambios[0].wamid.startsWith("wamid.prueba.") &&
+    valores.every(v => !v?.messages?.length);
+  const entregas = prueba ? cambios.filter(c => c.wamid.startsWith("wamid.prueba.")) : cambios;
+  if (entregas.length) {
     try {
-      await actualizarEntregas(cambios);
+      if (acuseWaha) {
+        // Comprobar antes del UPDATE para evitar perder un acuse si el mensaje se crea entre ambas consultas.
+        if (!await existeMensajeEnviado(entregas[0].wamid)) return new Response(null, { status: 409 });
+      }
+      await actualizarEntregas(entregas);
     } catch (error) {
       logError("al guardar el estado de los mensajes enviados", error);
+      if (acuseWaha) return new Response(null, { status: 503 });
     }
   }
 

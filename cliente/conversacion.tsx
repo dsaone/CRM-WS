@@ -1,14 +1,14 @@
 "use client";
 
-import { BellOff, ChevronDown, LoaderCircle, PowerOff, SendHorizontal, X } from "lucide-react";
+import { BellOff, ChevronDown, LoaderCircle, Pencil, PowerOff, SendHorizontal, X } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { vinoDeLaWeb } from "@/lib/fuente";
 import { textoVentana, ventana24h, volvioAEscribir } from "@/lib/hilo";
-import { esEjemplo } from "@/lib/negocio";
+import { esEjemplo, LARGO_FICHA } from "@/lib/negocio";
 import type { Lead } from "@/lib/tipos";
 import { NotaVoz, useActividad } from "./actividad-waha";
 import { confirmar } from "./confirmaciones";
-import { cerrarVisita, desfaseServidor, permitirMensajes, responderAMano } from "./datos";
+import { cerrarVisita, desfaseServidor, editarFicha, permitirMensajes, responderAMano } from "./datos";
 import { Ficha } from "./ficha";
 import { Hilo } from "./hilo";
 import { useNegocio } from "./negocio";
@@ -69,6 +69,62 @@ function Chip({ children, title }: { children: React.ReactNode; title?: string }
   );
 }
 
+function EditarNombreChat({ lead, refrescar }: { lead: Lead; refrescar: () => Promise<void> }) {
+  const [nombre, setNombre] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const cerrar = () => {
+    setNombre(null);
+    setError(null);
+    boton.current?.focus();
+  };
+
+  return (
+    <div className="shrink-0">
+      <button type="button" ref={boton} aria-label="Editar nombre del chat" title="Editar nombre del chat"
+        aria-expanded={nombre !== null} onClick={() => nombre === null ? setNombre(lead.nombre) : cerrar()}
+        className="flex size-8 cursor-pointer items-center justify-center rounded-lg text-secundario hover:bg-lienzo">
+        <Pencil aria-hidden className="size-4" />
+      </button>
+      {nombre !== null && (
+        <form className="absolute top-full left-0 z-10 w-64 max-w-[calc(100vw-5rem)] rounded-lg border border-linea bg-white p-3 text-sm shadow-md"
+          onKeyDown={e => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              if (!guardando) cerrar();
+            }
+          }}
+          onSubmit={async e => {
+            e.preventDefault();
+            if (guardando || !nombre.trim()) return;
+            setGuardando(true);
+            setError(null);
+            try {
+              const fallo = await editarFicha(lead.id, { nombre });
+              if (fallo) return setError(fallo);
+              await refrescar();
+              cerrar();
+            } finally {
+              setGuardando(false);
+            }
+          }}>
+          <label className="block">
+            Nombre y apellido
+            <input autoFocus value={nombre} onChange={e => setNombre(e.target.value)} required maxLength={LARGO_FICHA.nombre}
+              disabled={guardando} className="mt-1 block w-full rounded-md border border-linea px-2 py-1.5" />
+          </label>
+          {error && <p role="alert" className="mt-2 text-error-texto">{error}</p>}
+          <div className="mt-2 flex justify-end gap-2">
+            <button type="button" disabled={guardando} onClick={cerrar} className={BOTON_SECUNDARIO}>Cancelar</button>
+            <button type="submit" disabled={guardando || !nombre.trim()} className="rounded-lg bg-tinta px-3 text-white disabled:opacity-60">Guardar</button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}
+
 function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo: string; cerrar: () => void; refrescar: () => Promise<void> }) {
   const { cfg, formato } = useNegocio();
   const fecha = formato.corta(lead.creadoEn);
@@ -91,9 +147,12 @@ function Cabecera({ lead, idTitulo, cerrar, refrescar }: { lead: Lead; idTitulo:
       <div className="flex min-w-0 items-start gap-3">
         <Avatar nombre={lead.nombre} grande />
         <div className="min-w-0 pt-0.5">
-          <h2 id={idTitulo} tabIndex={-1} className="line-clamp-2 text-[18px] leading-6 font-medium break-words outline-none">
-            {lead.nombre}
-          </h2>
+          <div className="relative flex min-w-0 items-center gap-1">
+            <h2 id={idTitulo} tabIndex={-1} className="line-clamp-2 min-w-0 text-[18px] leading-6 font-medium break-words outline-none">
+              {lead.nombre}
+            </h2>
+            {!ejemplo && <EditarNombreChat key={lead.id} lead={lead} refrescar={refrescar} />}
+          </div>
           <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
             <p className="text-[13px] leading-[18px] text-secundario tabular-nums">{linea}</p>
             {ejemplo && <Chip>Ejemplo</Chip>}

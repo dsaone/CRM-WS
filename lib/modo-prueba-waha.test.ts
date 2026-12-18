@@ -33,11 +33,13 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
   let recibidos: { cuerpo: string; firma: string | undefined }[];
   let permitidos: string[];
   let registro: string[];
+  let responderWebhook: (cuerpo: string) => number;
   let puente: Awaited<ReturnType<typeof arrancarNucleo>>;
 
   beforeEach(async () => {
     recibidos = [];
     registro = [];
+    responderWebhook = () => 200;
     permitidos = [CLIENTE];
     waha = await arrancarWahaFalso({ clave: CLAVE });
     webhook = createServer((req, res) => {
@@ -45,6 +47,7 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
       req.on("data", (t) => (cuerpo += t));
       req.on("end", () => {
         recibidos.push({ cuerpo, firma: req.headers["x-hub-signature-256"] as string | undefined });
+        res.statusCode = responderWebhook(cuerpo);
         res.end("OK");
       });
     });
@@ -143,10 +146,32 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     expect(JSON.stringify(creada.cuerpo)).not.toContain("webhooks");
     expect(waha.llamadas.every((l) => l.clave === CLAVE || l.metodo === "WS")).toBe(true);
     const ws = waha.llamadas.find((l) => l.metodo === "WS")!;
-    expect(ws.query).toMatchObject({ "x-api-key": CLAVE, session: "default", events: ["session.status", "message.any"] });
+    expect(ws.query).toMatchObject({ "x-api-key": CLAVE, session: "default", events: ["session.status", "message.any", "message.ack"] });
     expect(llamadasA("/api/default/auth/qr")[0].query).toEqual({ format: "raw" });
     waha.cambiarQr("2@falso-qr-2");
     await esperarA(async () => (await estado()).qr === "2@falso-qr-2");
+  });
+
+  it("pasa los acuses del chat permitido al webhook firmado aunque lleguen antes de que exista el mensaje", async () => {
+    await vincular();
+    const lid = "111111111111111@lid";
+    waha.lidPorNumero(CLIENTE, lid);
+    const m = { id: `true_${lid}_3EB0ACUSE`, from: lid, fromMe: true };
+    responderWebhook = () => recibidos.length === 1 ? 409 : 200;
+    waha.acuse({ ...m, fromMe: false, ackName: "READ" });
+    waha.acuse({ ...m, id: "true_34611111111@c.us_FUERA", ackName: "READ" });
+    waha.acuse({ ...m, ackName: "DEVICE" });
+    await esperarA(() => recibidos.length === 2);
+    waha.acuse({ ...m, ack: 3 });
+    await esperarA(() => recibidos.length === 3);
+    expect(recibidos.map(r => {
+      expect(r.firma).toBe(firma(r.cuerpo, SECRETO));
+      const valor = JSON.parse(r.cuerpo).entry[0].changes[0].value;
+      expect(valor.messages).toBeUndefined();
+      expect(valor.statuses[0].id).toBe("wamid.prueba.3EB0ACUSE");
+      return valor.statuses[0].status;
+    })).toEqual(["delivered", "delivered", "read"]);
+    expect(llamadasA("/api/sendText")).toHaveLength(0);
   });
 
   it("al escanear: «Conectado» con el número del móvil, y sin quedarse «en línea»", async () => {

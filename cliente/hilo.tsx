@@ -9,7 +9,7 @@ import { useNegocio } from "./negocio";
 import { haceCuanto } from "./piezas";
 
 // La conversación con el cliente, como en WhatsApp: el cliente a la izquierda, lo que sale del
-// negocio a la derecha, la hora dentro de cada burbuja con las marcas de entrega de Meta, los días
+// negocio a la derecha, la hora dentro de cada burbuja con las marcas de entrega de WhatsApp, los días
 // separados y los mensajes seguidos agrupados. Un hilo corto se queda pegado abajo, junto a la caja.
 
 /** El verde de la burbuja del asistente: el color de la marca, muy claro. */
@@ -18,11 +18,11 @@ const FONDO_ASISTENTE = "color-mix(in oklab, var(--color-marca) 14%, white)";
 function Entrega({ m }: { m: Mensaje }) {
   switch (m.entrega) {
     case "enviado":
-      return <Check role="img" aria-label="Enviado" className="size-3.5 text-secundario" strokeWidth={2} />;
+      return <Check role="img" aria-label="Enviado" className="size-3.5 text-secundario" strokeWidth={2}><title>Enviado</title></Check>;
     case "entregado":
-      return <CheckCheck role="img" aria-label="Entregado" className="size-3.5 text-secundario" strokeWidth={2} />;
+      return <CheckCheck role="img" aria-label="Entregado" className="size-3.5 text-secundario" strokeWidth={2}><title>Entregado</title></CheckCheck>;
     case "leido":
-      return <CheckCheck role="img" aria-label="Leído" className="size-3.5 text-[#53bdeb]" strokeWidth={2} />;
+      return <CheckCheck role="img" aria-label="Leído" className="size-3.5 text-[#53bdeb]" strokeWidth={2}><title>Leído</title></CheckCheck>;
     default:
       return null;
   }

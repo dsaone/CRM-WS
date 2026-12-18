@@ -100,6 +100,20 @@ it("recomienda artículos del inventario sin reservar citas ni seleccionar equip
 });
 
 describe("herramientas", () => {
+  it.each([
+    ["Soy Lucía Pérez, quisiera información.", "Lucía Pérez", true],
+    ["Soy Lucía, quisiera información.", "Lucía Pérez", false],
+    ["Soy lucía", "lucía", false],
+    ["Mi usuario es Lucía Pérez99", "Lucía Pérez", false],
+  ])("solo guarda un nombre completo respaldado por el turno (%s)", async (peticion, nombre, valido) => {
+    const l = lead({ nombre: "Usuario123", origen: "whatsapp", mensajes: [{ id: "1", de: "cliente", texto: peticion, ts: 1 }] });
+    const m = modelo(herramienta("guardar_nombre_cliente", { nombre }), texto("Claro, ¿en qué puedo ayudarte?"));
+    const salida = await ejecutarAgente({ ...entrada(l, m), textoParaNombre: peticion });
+    expect(salida.mutaciones).toEqual(valido ? [
+      { t: "ficha", leadId: l.id, cambios: { nombre }, nombreAnterior: "Usuario123" },
+    ] : []);
+  });
+
   it("ver_huecos guarda los huecos ofrecidos", async () => {
     const salida = await ejecutarAgente(
       entrada(lead(), modelo(herramienta("ver_huecos", {}), texto("Te propongo martes 3 nov a las 10:00 o miércoles 4 nov a las 17:00."))),

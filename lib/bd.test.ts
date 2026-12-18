@@ -224,6 +224,15 @@ describe("mutaciones", () => {
 });
 
 describe("ficha editada a mano", () => {
+  it("actualiza el nombre declarado sin pisar una edición más reciente del equipo", async () => {
+    await guardarMutaciones([{ t: "lead", lead: base }]);
+    await guardarMutaciones([{ t: "ficha", leadId: base.id, cambios: { nombre: "Lucía Pérez" }, nombreAnterior: base.nombre }]);
+    expect(await leerLead(base.id)).toMatchObject({ nombre: "Lucía Pérez", telefono: base.telefono });
+    await guardarMutaciones([{ t: "ficha", leadId: base.id, cambios: { nombre: "Lucía Pérez Díaz" } }]);
+    await guardarMutaciones([{ t: "ficha", leadId: base.id, cambios: { nombre: "Lucía Pérez" }, nombreAnterior: base.nombre }]);
+    expect(await leerLead(base.id)).toMatchObject({ nombre: "Lucía Pérez Díaz", telefono: base.telefono });
+  });
+
   it("cambia solo lo que trae, y el nombre también en la agenda", async () => {
     await guardarMutaciones([
       { t: "lead", lead: { ...base, email: "ana@ejemplo.es", datos: { tipo: "Baño", metros: "5 m²" } } },

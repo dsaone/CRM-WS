@@ -50,6 +50,7 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  *   alCambiar(parcial: Partial<EstadoPuente>): void,
  *   registrar?(evento: string): void,
  *   permitidos?(): string[],
+ *   alAcuse?(acuse: { id: string, status: string }, telefono: string): Promise<void>,
  *   alMensaje(m: any, telefono: string | null, nombre: string): Promise<boolean>,
  * }} Eventos
  */
@@ -79,15 +80,17 @@ export async function arrancarNucleo(o) {
     recepcion.ultimo = evento;
   }
 
+  const enviarAlWebhook = (cuerpo) => fetch(o.urlWebhook, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Hub-Signature-256": firma(cuerpo, secreto()) },
+    body: cuerpo,
+    signal: AbortSignal.timeout(TIEMPO_WEBHOOK_MS),
+  });
+
   async function pasarAlWebhook(telefono, nombre, mensaje) {
     const cuerpo = JSON.stringify(cuerpoWebhook(telefono, nombre, mensaje));
     const enviar = async () => {
-      const respuesta = await fetch(o.urlWebhook, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Hub-Signature-256": firma(cuerpo, secreto()) },
-        body: cuerpo,
-        signal: AbortSignal.timeout(TIEMPO_WEBHOOK_MS),
-      });
+      const respuesta = await enviarAlWebhook(cuerpo);
       if (respuesta.status >= 500) throw new Error("El CRM aún no puede guardar el mensaje");
       return respuesta;
     };
@@ -113,6 +116,18 @@ export async function arrancarNucleo(o) {
     },
     registrar,
     permitidos,
+    async alAcuse({ id, status }, telefono) {
+      if (!estaPermitido(telefono, permitidos())) return;
+      const cuerpo = JSON.stringify({ entry: [{ changes: [{ value: { statuses: [{ id: wamidDe(id), status }] } }] }] });
+      // Un acuse puede llegar antes de que se guarde el mensaje enviado. Reintentar
+      // el acuse solo actualiza su estado y jamás vuelve a enviar el mensaje.
+      for (const espera of [0, 500, 1500, 4000]) {
+        if (espera) await new Promise(resolve => setTimeout(resolve, espera));
+        if (!estaPermitido(telefono, permitidos())) return;
+        const r = await enviarAlWebhook(cuerpo).catch(() => null);
+        if (r && r.status < 500 && r.status !== 409) return;
+      }
+    },
     async alMensaje(m, telefono, nombre) {
       if (!telefono || !estaPermitido(telefono, permitidos())) {
         registrar("fueraDeLista");
