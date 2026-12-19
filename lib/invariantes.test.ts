@@ -556,7 +556,11 @@ function peticionServidor(metodo: string, ruta: string, consulta = ""): Peticion
 }
 
 /** Lo único que pasa sin sesión entre las rutas de app/ (I21): método y ruta; «*» es cualquier método. */
-const PUBLICAS_DE_LA_APP = new Set(["GET /", "HEAD /", "GET /entrar", "HEAD /entrar", "POST /lead", "* /webhook", "* /api/whatsapp/webhook", "GET /api/logo", "GET /api/foto-articulo", "POST /api/sesion"]);
+const PUBLICAS_DE_LA_APP = new Set([
+  "GET /", "HEAD /", "GET /entrar", "HEAD /entrar", "POST /lead", "* /webhook", "* /api/whatsapp/webhook",
+  "GET /api/logo", "GET /api/foto-articulo", "GET /api/catalogo/foto", "GET /catalogo/id-de-prueba", "HEAD /catalogo/id-de-prueba",
+  "POST /api/sesion",
+]);
 
 const esPublicaDeLaApp = (r: { metodo: string; ruta: string }) => PUBLICAS_DE_LA_APP.has(`${r.metodo} ${r.ruta}`) || PUBLICAS_DE_LA_APP.has(`* ${r.ruta}`);
 
@@ -633,6 +637,8 @@ describe("I21: la lista pública es exactamente la acordada", () => {
       "GET /favicon.ico",
       "GET /api/logo",
       "GET /api/foto-articulo",
+      "GET /catalogo/*",
+      "GET /api/catalogo/foto",
       "POST /lead",
       "* /webhook",
       "* /api/whatsapp/webhook",
