@@ -302,6 +302,8 @@ export interface RevisionRespuesta {
   instrucciones?: string;
   /** Cuerpo de «Información que puedes dar tal cual». Sin valor, sale de las instrucciones. */
   informacion?: string;
+  /** Precios en la moneda del catálogo, obtenidos en este turno. */
+  preciosCatalogo?: number[];
   /** Toda la rejilla, cuando ver_huecos o reservar_visita devolvieron una nota en este intento. */
   horasExtra?: string[];
   moneda?: Moneda;
@@ -320,7 +322,7 @@ export function revisarRespuesta(r: RevisionRespuesta): string | null {
   }
   // 2. Importes que no salen de las instrucciones ni del cliente.
   const delCliente = `${r.textoCliente ?? ""} ${r.historialCliente ?? ""}`;
-  const importesValidos = new Set([...importesCitados(instrucciones, r.moneda), ...importesCitados(delCliente, r.moneda)]);
+  const importesValidos = new Set([...importesCitados(instrucciones, r.moneda), ...importesCitados(delCliente, r.moneda), ...(r.preciosCatalogo ?? [])]);
   const importe = importesCitados(r.texto, r.moneda).find((i) => !importesValidos.has(i));
   if (importe !== undefined) {
     const cifra = !r.moneda || r.moneda === "EUR" ? `${importe} €` : formatoImporte(importe, r.moneda);

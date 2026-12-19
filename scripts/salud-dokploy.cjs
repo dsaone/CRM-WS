@@ -49,7 +49,18 @@ async function comprobarWhisper() {
   console.log(JSON.stringify({ whisperLocal: r?.ok === true }));
 }
 
-Promise.all([comprobar(), comprobarWhisper()]).catch(() => {
+function comprobarDemo() {
+  if (process.env.CRM_CARGAR_DEMO_CATALOGO !== "1") return;
+  try {
+    const d = JSON.parse(readFileSync(path.join(path.dirname(process.env.ARCHIVO_CLAVES), "catalogo-demo-v1.json"), "utf8"));
+    const pruebas = new Set(["pendiente", "articulo-confirmado", "respuesta-no-concluyente", "modelo-no-disponible", "articulo-ausente", "enlace-invalido", "sku-distinto"]);
+    console.log(JSON.stringify({ demoCatalogo: { articulos: Number(d.articulos) || 0, prompt: d.prompt === true, prueba: pruebas.has(d.prueba) ? d.prueba : "desconocida" } }));
+  } catch {
+    console.log("Catalogo demo: estado pendiente");
+  }
+}
+
+Promise.all([comprobar(), comprobarWhisper()]).then(comprobarDemo).catch(() => {
   console.log("El CRM aún no responde");
   process.exitCode = 1;
 });

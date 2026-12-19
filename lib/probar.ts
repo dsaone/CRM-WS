@@ -15,7 +15,10 @@ import { conPresentacion, necesitaPresentacion, pideBaja, pideBorrarDatos } from
 import { log } from "./log";
 import { crearLead, formatoTelefono, idDeLead } from "./negocio";
 import { costeUsd } from "./precios";
+import { esPromptTienda } from "./prompt-tienda";
 import { detectarSpam } from "./spam";
+import { importeTienda, skuDeConsultaCatalogo } from "./tienda";
+import { catalogoTienda } from "./tienda-db";
 import type { EstadoLead, Lead, Mensaje, Mutacion, Reserva } from "./tipos";
 
 /** El teléfono de la clienta de prueba: no es de nadie. */
@@ -257,9 +260,16 @@ export async function probarAsistente(
   let fallo: string | undefined;
   let salida: Awaited<ReturnType<typeof ejecutarAgente>> | undefined;
   try {
-    salida = await ejecutarAgente(
-      entradaParaAgente({ perfil, config, lead, reservas, senal: AbortSignal.any(senales), modelo: deps?.modelo, ahora: deps?.ahora, alIntento }),
-    );
+    const skuConsultado = textos.map(skuDeConsultaCatalogo).findLast(Boolean);
+    const tienda = esPromptTienda(perfil.instrucciones) || skuConsultado ? await catalogoTienda() : undefined;
+    salida = await ejecutarAgente({
+      ...entradaParaAgente({ perfil, config, lead, reservas, senal: AbortSignal.any(senales), modelo: deps?.modelo, ahora: deps?.ahora, alIntento }),
+      tienda, skuConsultado,
+    });
+    for (const id of salida.mostrarArticulos ?? []) {
+      const a = tienda?.find(articulo => articulo.id === id);
+      if (a) notas.push("Compartiría " + a.nombre + " · " + a.sku + " · " + importeTienda(a.precio));
+    }
     texto = salida.texto;
   } catch (error) {
     if (deps?.senal?.aborted) throw new ErrorPrueba(400, "Prueba cancelada");

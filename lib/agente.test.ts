@@ -5,6 +5,7 @@ import { ejecutarAgente, vistaPreviaContexto, type InfoIntento } from "./agente"
 import { FRASES_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import { crearLead, lugarDeZona, verHuecos } from "./negocio";
 import { PRESET_CLINICA } from "./presets/clinica";
+import { PROMPT_TIENDA } from "./prompt-tienda";
 import type { Lead, ReglasAgenda } from "./tipos";
 
 // Lunes 2 nov 2026, 10:00 en Madrid: fecha fija para las pruebas.
@@ -100,6 +101,27 @@ it("recomienda artículos del inventario sin reservar citas ni seleccionar equip
 });
 
 describe("herramientas", () => {
+  it("usa el prompt comercial guardado y acepta el precio del SKU consultado", async () => {
+    const a = { id: "demo", sku: "DEMO-NOVA14-8", nombre: "Demo · Laptop Nova 14", precio: 2450000, categoria: "Computadoras", descripcion: "8 GB de RAM", fotoId: null, stock: 6 };
+    const mensaje = "Hola, me interesa Demo · Laptop Nova 14.\nSKU del catálogo: DEMO-NOVA14-8";
+    const l = lead({ origen: "whatsapp", mensajes: [{ id: "1", de: "cliente", texto: mensaje, ts: 1 }] });
+    const m = modelo(texto("La Laptop Nova 14 de demostración figura a RD$24,500. Es un precio de prueba."));
+    const r = await ejecutarAgente({ ...entrada(l, m), instrucciones: PROMPT_TIENDA, tienda: [a], skuConsultado: a.sku });
+    expect(r.texto).toContain("RD$24,500");
+    const prompt = JSON.stringify(m.doGenerateCalls[0].prompt);
+    expect(prompt).toContain("República Dominicana");
+    expect(prompt).toContain("DEMO-NOVA14-8");
+    expect(m.doGenerateCalls[0].tools?.flatMap(h => h.type === "function" ? [h.name] : [])).toContain("guardar_dato");
+  });
+
+  it("mantiene las herramientas de tienda aunque el catálogo esté vacío", async () => {
+    const m = modelo(texto("Todavía no hay artículos publicados."));
+    await ejecutarAgente({ ...entrada(lead(), m), instrucciones: PROMPT_TIENDA, tienda: [] });
+    const herramientas = m.doGenerateCalls[0].tools?.flatMap(h => h.type === "function" ? [h.name] : []);
+    expect(herramientas).toContain("buscar_articulos");
+    expect(herramientas).not.toContain("reservar_visita");
+  });
+
   it("le da al asistente el artículo exacto al entrar desde su enlace", async () => {
     const a = { id: "a", sku: "NX-2", nombre: "Laptop Nova", precio: 300, categoria: "Laptops", descripcion: "SSD de 512 GB", fotoId: null, stock: 0 };
     const b = { ...a, id: "b", sku: "NX-3", descripcion: "SSD de 256 GB", stock: 2 };

@@ -111,6 +111,15 @@ export async function register() {
       }
     }
     if (process.env.BD_LOCAL) return; // pruebas: nada
+    if (dominio && process.env.CRM_CARGAR_DEMO_CATALOGO === "1") {
+      try {
+        const { prepararCatalogoDemo } = await import("./lib/catalogo-demo");
+        await prepararCatalogoDemo();
+      } catch (error) {
+        const { logError } = await import("./lib/log");
+        logError("al preparar el catálogo de demostración", error);
+      }
+    }
     // Modo prueba (WhatsApp por QR, solo en local): si está elegido y preparado, su puente vuelve a
     // arrancar con el CRM. Nunca impide que el servidor arranque.
     if (!dominio || process.env.CRM_WAHA === "1") {

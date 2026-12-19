@@ -26,6 +26,7 @@ export const importeTienda = (centavos: number) =>
 
 export const MAX_FOTOS_ARTICULO = 6;
 export const MAX_BYTES_GALERIA = 4_500_000;
+export const esArticuloDemo = (a: Pick<Articulo, "sku">) => a.sku.startsWith("DEMO-");
 
 export const consultaDeTienda = (negocio: string) => "Hola " + negocio.trim() + ", quisiera información sobre el catálogo.";
 

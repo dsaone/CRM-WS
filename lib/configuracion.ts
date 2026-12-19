@@ -4,6 +4,7 @@
 import { REGLAS_POR_DEFECTO, revisarReglas, verHuecos, ZONAS_HORARIAS } from "./agenda";
 import { controles, horasCitadas, importesCitados, seccionDe, sinSeccion } from "./guion";
 import { leerFichas, leerTitulo } from "./negocio";
+import { esPromptTienda } from "./prompt-tienda";
 import { MONEDAS, normalizarTelefono, PAISES, REGIONAL_POR_DEFECTO } from "./regional";
 import type { Moneda, Regional } from "./regional";
 import type { OpcionesSemilla } from "./semillas/tipos";
@@ -1115,7 +1116,7 @@ export function revisarInstrucciones(
   const c = controles(ctx.vocabulario);
   const encabezados = titulos(t);
 
-  for (const nombre of [s.preguntas, s.cita, s.persona]) {
+  for (const nombre of esPromptTienda(t) ? [s.persona] : [s.preguntas, s.cita, s.persona]) {
     const buscado = normalizar(nombre);
     if (!encabezados.some((h) => h.nivel === 2 && normalizar(h.texto).startsWith(buscado))) {
       avisar(`Falta la sección «${nombre}»: el código la nombra y sin ella el asistente pregunta peor`);

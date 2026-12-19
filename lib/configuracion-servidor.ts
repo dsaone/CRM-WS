@@ -46,6 +46,7 @@ import {
   type SectorPreset,
 } from "./configuracion";
 import { vistaPreviaContexto } from "./agente";
+import { CONTEXTO_TIENDA, esPromptTienda } from "./prompt-tienda";
 import { avisarCambio, leadsEscribiendo } from "./eventos";
 import { conSeccion, seccionDe } from "./guion";
 import { log, logAviso, logError } from "./log";
@@ -399,7 +400,7 @@ export async function datosConfiguracion(): Promise<RespuestaConfiguracion> {
 
   let sistema = "";
   try {
-    sistema = vistaPreviaContexto(configAgenteDe(activa));
+    sistema = esPromptTienda(texto) ? CONTEXTO_TIENDA : vistaPreviaContexto(configAgenteDe(activa));
   } catch (error) {
     rojoCadaMinuto("vista-previa", () => logError("al preparar la vista previa del contexto", error));
   }
