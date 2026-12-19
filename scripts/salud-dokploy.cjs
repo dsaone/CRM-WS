@@ -40,7 +40,16 @@ async function comprobar() {
   }
 }
 
-comprobar().catch(() => {
+async function comprobarWhisper() {
+  if (!process.env.WHISPER_LOCAL_URL) return;
+  const r = await fetch(process.env.WHISPER_LOCAL_URL + "/health", {
+    redirect: "error",
+    signal: AbortSignal.timeout(1800),
+  }).catch(() => null);
+  console.log(JSON.stringify({ whisperLocal: r?.ok === true }));
+}
+
+Promise.all([comprobar(), comprobarWhisper()]).catch(() => {
   console.log("El CRM aún no responde");
   process.exitCode = 1;
 });

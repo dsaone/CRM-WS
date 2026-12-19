@@ -1,10 +1,11 @@
-import { claveMultimedia, leerMultimedia } from "./multimedia-ia";
+import { prepararArchivo } from "./archivos-crm";
+import { claveMultimedia, leerMultimedia, urlWhisperLocal } from "./multimedia-ia";
+import { MODELO_WHISPER_LOCAL } from "./multimedia-ajustes";
 import { log } from "./log";
 import { bajarMedio } from "./medios-entrada";
 
-// Las notas de voz se transcriben con Gemini 3.5 Transcribe de Google. Si no hay clave de Gemini,
-// con Whisper en Groq o con gpt-4o-mini-transcribe en OpenAI, que comparten la misma API.
-// Claude no recibe audio: le llega el texto, marcado como nota de voz.
+// El asistente recibe el texto de la nota de voz. El panel elige Whisper local u OpenRouter;
+// los proveedores de entorno se conservan para las instalaciones anteriores al panel.
 
 const TIEMPO_MAXIMO_MS = 20_000;
 const CADUCIDAD_MS = 10 * 60_000;
@@ -15,19 +16,24 @@ const ALUCINACIONES = /amara\.org|subt[ií]tulos (realizados|por|hechos)|gracias
 
 export interface Proveedor {
   nombre: string;
-  /** «google» es la Interactions API de Gemini; «openai», la de /audio/transcriptions, que usa también Groq. */
-  api: "google" | "openai" | "openrouter";
+  api: "google" | "openai" | "openrouter" | "whisper-local";
   url: string;
   clave: string;
   modelo: string;
+  vocabulario?: string;
 }
 
 export function proveedorTranscripcion(): Proveedor | null {
   const audio = leerMultimedia().audio;
   if (audio.configurado && !audio.activo) return null;
   if (audio.activo) {
+    const vocabulario = audio.vocabulario?.trim();
+    if (audio.motor === "whisper-local") {
+      const url = urlWhisperLocal();
+      return url ? { nombre: "Whisper local", api: "whisper-local", url, clave: "", modelo: MODELO_WHISPER_LOCAL, vocabulario } : null;
+    }
     const clave = claveMultimedia(audio);
-    return clave && audio.modelo ? { nombre: "OpenRouter", api: "openrouter", url: "https://openrouter.ai/api/v1", clave, modelo: audio.modelo } : null;
+    return clave && audio.modelo ? { nombre: "OpenRouter", api: "openrouter", url: "https://openrouter.ai/api/v1", clave, modelo: audio.modelo, vocabulario } : null;
   }
   const url = process.env.TRANSCRIPCION_BASE_URL;
   const modelo = process.env.TRANSCRIPCION_MODELO;
@@ -123,7 +129,10 @@ async function transcribirConWhisper(p: Proveedor, datos: ArrayBuffer, mime: str
 async function transcribirOpenRouter(p: Proveedor, datos: ArrayBuffer, mime: string): Promise<string> {
   const r = await fetch(p.url + "/audio/transcriptions", {
     method: "POST", headers: { Authorization: "Bearer " + p.clave, "Content-Type": "application/json" },
-    body: JSON.stringify({ model: p.modelo, input_audio: { data: Buffer.from(datos).toString("base64"), format: extension(mime) }, language: "es" }),
+    body: JSON.stringify({
+      model: p.modelo, input_audio: { data: Buffer.from(datos).toString("base64"), format: extension(mime) }, language: "es",
+      ...(p.vocabulario ? { provider: { options: { groq: { prompt: p.vocabulario } } } } : {}),
+    }),
     signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS), redirect: "error",
   });
   if (!r.ok) throw new Error("OpenRouter no pudo transcribir el audio (HTTP " + r.status + ")");
@@ -131,8 +140,25 @@ async function transcribirOpenRouter(p: Proveedor, datos: ArrayBuffer, mime: str
   return typeof salida.text === "string" ? salida.text : "";
 }
 
+async function transcribirConWhisperLocal(p: Proveedor, datos: ArrayBuffer, mime: string): Promise<string> {
+  if (!tipoMime(mime).startsWith("audio/") || !prepararArchivo(Buffer.from(datos), mime)) return "";
+  const formulario = new FormData();
+  formulario.append("file", new Blob([datos], { type: tipoMime(mime) }), "nota." + extension(mime));
+  formulario.append("language", "es");
+  formulario.append("response_format", "json");
+  formulario.append("temperature", "0");
+  if (p.vocabulario) formulario.append("prompt", p.vocabulario);
+  const r = await fetch(p.url + "/inference", {
+    method: "POST", body: formulario, signal: AbortSignal.timeout(40_000), redirect: "error",
+  });
+  if (!r.ok) throw new Error("Whisper local no pudo transcribir el audio (HTTP " + r.status + ")");
+  const salida = await r.json();
+  return typeof salida.text === "string" ? salida.text : "";
+}
+
 export async function pedirTranscripcion(p: Proveedor, datos: ArrayBuffer, mime: string): Promise<string> {
-  const bruto = p.api === "openrouter" ? await transcribirOpenRouter(p, datos, mime)
+  const bruto = p.api === "whisper-local" ? await transcribirConWhisperLocal(p, datos, mime)
+    : p.api === "openrouter" ? await transcribirOpenRouter(p, datos, mime)
     : p.api === "google" ? await transcribirConGoogle(p, datos, mime) : await transcribirConWhisper(p, datos, mime);
   // Gemini separa párrafos con saltos de línea: un mensaje de WhatsApp va en uno solo.
   const texto = bruto.replace(/\s+/g, " ").trim();
@@ -152,7 +178,7 @@ export function transcribir(wamid: string, mediaId: string): Promise<string> {
   if (previa) return previa;
   const promesa = (async () => {
     const proveedor = proveedorTranscripcion();
-    if (!proveedor) throw new Error("no hay servicio de transcripción: añade GEMINI_API_KEY a .env");
+    if (!proveedor) throw new Error("No hay un servicio de transcripción habilitado");
     const inicio = Date.now();
     const { datos, mime } = await bajarMedio(mediaId);
     const texto = await pedirTranscripcion(proveedor, datos, mime);

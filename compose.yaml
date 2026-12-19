@@ -7,6 +7,7 @@ services:
       CRM_ALTA_INICIAL: ${CRM_ALTA_INICIAL:-}
       CRM_DOMINIO: ${CRM_DOMINIO:?Define CRM_DOMINIO}
       WAHA_API_KEY: ${WAHA_API_KEY:?Define WAHA_API_KEY}
+      WHISPER_LOCAL_URL: http://whisper:8080
     expose: ["3000"]
     volumes:
       - datos:/app/datos
@@ -18,7 +19,7 @@ services:
       timeout: 7s
       start_period: 30s
       retries: 3
-    networks: [privada, dokploy-network]
+    networks: [privada, transcripcion, dokploy-network]
     depends_on: [waha]
   waha:
     image: devlikeapro/waha:gows-2026.11.1@sha256:21fe3a3be3f500764ab7705609ad045e147845726423e896a90f7ba4ca179b76
@@ -38,8 +39,29 @@ services:
       WAHA_HTTP_LOG_LEVEL: warn
     volumes: ["sesiones:/app/.sessions"]
     networks: [privada]
+  whisper:
+    build:
+      context: .
+      dockerfile: docker/whisper.Dockerfile
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    cpus: 2.0
+    mem_limit: 768m
+    tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=128m,mode=1777"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "--max-time", "3", "http://127.0.0.1:8080/health"]
+      interval: 20s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
+    networks: [transcripcion]
 networks:
   privada: {}
+  transcripcion:
+    internal: true
   dokploy-network:
     external: true
 volumes:
