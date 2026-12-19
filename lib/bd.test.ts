@@ -39,6 +39,8 @@ import type { Conexion } from "./conexion";
 import { escucharCambios } from "./eventos";
 import { formatoImporte, verHuecos } from "./negocio";
 import { OPCIONES_POR_DEFECTO } from "./semilla";
+import { confirmarNombreAdministrativo, unificarChats } from "./unificar-chats";
+import { leerArchivo } from "./tienda-db";
 import type { OpcionesSemilla, SemillaGenerada } from "./semillas/tipos";
 import type { Lead } from "./tipos";
 
@@ -55,6 +57,51 @@ async function crudo(): Promise<Conexion> {
   await contarLeads(); // abre la conexión de lib/bd.ts si aún no está abierta
   return (globalThis as unknown as { __bd: Promise<Conexion> }).__bd;
 }
+
+describe("una ficha por teléfono", () => {
+  it("reúne fichas antiguas con sus mensajes, foto, nota y tarea y conserva la corrección del nombre", async () => {
+    const destino = crearLead({ telefono: "18095550101", perfilId: "tienda", perfilNombre: "Tienda", nombre: "Alias", origen: "whatsapp", creadoEn: 20 });
+    await guardarMutaciones([
+      { t: "lead", lead: destino },
+      { t: "mensaje", leadId: destino.id, mensaje: { id: "nuevo", texto: "Mensaje nuevo", de: "cliente", ts: 21 } },
+    ]);
+    const db = await crudo();
+    await db.transaccion(async c => {
+      await c.ejecutar("DROP INDEX leads_un_telefono_real");
+      await c.ejecutar(`INSERT INTO leads
+        (id,telefono,perfil_id,perfil_nombre,nombre,origen,estado,datos,huecos_ofrecidos,creado_en,actualizado_en,cambio_estado_en)
+        VALUES ('anterior',$1,'anterior','Anterior','Ana','whatsapp','persona','{"uso":"estudio"}','[]',10,11,11)`,[destino.telefono]);
+      await c.ejecutar("INSERT INTO archivos_crm VALUES ('foto-antigua','anterior','image/png',decode('AA==','base64'))");
+      await c.ejecutar(`INSERT INTO mensajes (lead_id,id,de,texto,ts,adjunto)
+        VALUES ('anterior','viejo','cliente','Mensaje viejo',11,'{"id":"foto-antigua","mime":"image/png"}')`);
+      await c.ejecutar("INSERT INTO notas VALUES ('nota-antigua','anterior','Nota antigua',12)");
+      await c.ejecutar("INSERT INTO tareas (id,lead_id,texto,hecha,ts) VALUES ('tarea-antigua','anterior','Tarea antigua',false,13)");
+      expect(await unificarChats(c)).toBe(1);
+      expect(await confirmarNombreAdministrativo(c, destino.telefono, "Ana Pérez")).toBe(true);
+      expect(await unificarChats(c)).toBe(0);
+    });
+    const unido = await leerLead(destino.id);
+    expect(unido).toMatchObject({ nombre: "Ana Pérez", creadoEn: 10, estado: "persona", datos: { uso: "estudio" } });
+    expect(unido?.mensajes.map(m => m.id)).toEqual(expect.arrayContaining(["nuevo", "viejo"]));
+    expect(unido?.mensajes.find(m => m.id === "viejo")?.adjunto?.id).toBe("foto-antigua");
+    expect(await leerArchivo("foto-antigua")).toMatchObject({ mime: "image/png" });
+    expect(unido?.notas?.[0].texto).toBe("Nota antigua");
+    expect(unido?.tareas?.[0].texto).toBe("Tarea antigua");
+    expect(await leerLead("anterior")).toBeUndefined();
+  });
+
+  it("redirige los mensajes de un alta concurrente de otro perfil a la misma ficha", async () => {
+    const primero = crearLead({ telefono: "18095550102", perfilId: "primero", perfilNombre: "Primero", nombre: "Ana", origen: "whatsapp" });
+    const segundo = crearLead({ ...primero, id: "segundo", perfilId: "segundo", perfilNombre: "Segundo" });
+    await guardarMutaciones([{ t: "lead", lead: primero }]);
+    await guardarMutaciones([
+      { t: "lead", lead: segundo },
+      { t: "mensaje", leadId: segundo.id, mensaje: { id: "nuevo-turno", texto: "Sigo aquí", de: "cliente", ts: 22 } },
+    ]);
+    expect((await leerLead(primero.id))?.mensajes.map(m => m.id)).toEqual(["nuevo-turno"]);
+    expect(await leerLead(segundo.id)).toBeUndefined();
+  });
+});
 
 const base = crearLead({
   telefono: "34612345678",
@@ -99,7 +146,7 @@ describe("leads", () => {
     expect((await leerBd()).leads[lead.id]).toEqual(lead);
   });
 
-  it("un lead de whatsapp no pisa al existente; uno de formulario empieza de cero", async () => {
+  it("conserva el historial cuando el mismo teléfono escribe o vuelve a enviar un formulario", async () => {
     await guardarMutaciones([
       { t: "lead", lead: base },
       { t: "mensaje", leadId: base.id, mensaje },
@@ -109,8 +156,8 @@ describe("leads", () => {
     expect((await leerLead(base.id))?.mensajes).toHaveLength(1);
 
     await guardarMutaciones([{ t: "lead", lead: { ...base, origen: "formulario" } }]);
-    expect((await leerLead(base.id))?.mensajes).toHaveLength(0);
-    expect(await leerReservas()).toHaveLength(0);
+    expect((await leerLead(base.id))?.mensajes).toHaveLength(1);
+    expect(await leerReservas()).toHaveLength(1);
   });
 });
 

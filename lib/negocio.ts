@@ -163,7 +163,7 @@ export function normalizarNombreCompleto(nombre: string): string | undefined {
 
 /** Lee presentaciones explícitas. Un nombre mencionado por sí solo necesita entender el diálogo. */
 export function nombreDePresentacion(texto: string): string | undefined {
-  const presentacion = /(?:^|[.!?][ \t]+)[ \t]*(?:[¡¿]?hola[ \t]*[,!][ \t]*)?(?:me llamo|mi nombre(?: completo| y apellido)? es)[ \t]+([^,\r\n;!?]+?)(?=[,;!?]|\.(?:\s|$)|[ \t]*$)/imu;
+  const presentacion = /(?:^|[.!?][ \t]+)[ \t]*(?:[¡¿]?(?:hola|claro|sí)[ \t]*[,!][ \t]*)?(?:me llamo|mi nombre(?: completo| y apellido)? es)[ \t]+([^,\r\n;!?]+?)(?=[,;!?]|\.(?:\s|$)|[ \t]*$)/imu;
   const declarado = presentacion.exec(texto)?.[1];
   const nombre = declarado && normalizarNombreCompleto(declarado);
   if (!nombre || /\b(?:soy|y|pero|quiero|busco|necesito|porque|para|desde|tengo)\b/i.test(nombre)) return;

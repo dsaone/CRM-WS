@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import type { DatosDeCliente } from "./api-tipos";
 import {
   type ConfiguracionGuardada,
@@ -13,7 +15,8 @@ import { type Conexion, type Consultas, conectar } from "./conexion";
 import { avisarCambio } from "./eventos";
 import { log, recortar } from "./log";
 import { esEjemplo, NOMBRE_ETAPA } from "./negocio";
-import { formatoImporte } from "./regional";
+import { formatoImporte, unificarTelefono } from "./regional";
+import { confirmarNombreAdministrativo, fichaPorTelefono, unificarChats } from "./unificar-chats";
 import { crearSemilla, OPCIONES_POR_DEFECTO } from "./semilla";
 import type { OpcionesSemilla, SemillaGenerada } from "./semillas/tipos";
 import type {
@@ -338,10 +341,16 @@ function opcionesPorDefecto(): OpcionesSemilla {
 async function preparar(): Promise<Conexion> {
   const bd = await conectar();
   let sembrada = false;
+  let verificacion: { reunidas: number; nombreConfirmado: boolean } | undefined;
   try {
     await bd.transaccion(async (c) => {
       await c.filas("SELECT pg_advisory_xact_lock($1)", [LLAVE_ESQUEMA]);
       for (const sentencia of ESQUEMA) await c.ejecutar(sentencia);
+      const reunidas = await unificarChats(c);
+      const correccion = /^(\d{8,15})\|([\p{L}\p{M}][\p{L}\p{M} .’'-]{1,79})$/u.exec(process.env.CRM_CONTACTO_CONFIRMADO ?? "");
+      if (correccion) {
+        verificacion = { reunidas, nombreConfirmado: await confirmarNombreAdministrativo(c, correccion[1], correccion[2]) };
+      }
       // La primera vez no hay nada guardado: se crean los ejemplos. Después, nunca más al arrancar.
       if (await c.ejecutar("INSERT INTO ajustes (id, leads_prueba) VALUES (1, true) ON CONFLICT DO NOTHING")) {
         const o = opcionesPorDefecto();
@@ -355,6 +364,11 @@ async function preparar(): Promise<Conexion> {
     throw error;
   }
   if (sembrada) avisarCambio("leads");
+  if (verificacion && process.env.DIR_MODO_PRUEBA) {
+    const informe = path.join(path.dirname(process.env.DIR_MODO_PRUEBA), "unificacion-chats.json");
+    await writeFile(informe, json(verificacion), { mode: 0o600 })
+      .catch(() => log("No se pudo registrar la comprobación de la unificación"));
+  }
   return bd;
 }
 
@@ -463,6 +477,10 @@ function aLead(
 
 export async function leerReservas(): Promise<Reserva[]> {
   return (await filas<FilaVisita>("SELECT * FROM visitas ORDER BY hueco_id")).map(aReserva);
+}
+
+export async function idFichaPorTelefono(telefono: string): Promise<string | undefined> {
+  return fichaPorTelefono(await abrir(), telefono);
 }
 
 export async function leerLead(id: string): Promise<Lead | undefined> {
@@ -1080,19 +1098,38 @@ async function borrarLead(c: Consultas, leadId: string): Promise<boolean> {
 interface EstadoLote {
   bloqueados: Set<string>;
   borrados: Set<string>;
+  ids: Map<string, string>;
 }
 
 async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<void> {
   if (m.t === "lead") {
     if (lote.borrados.has(m.lead.id)) return;
-    // Volver a rellenar el formulario empieza de cero (es un consentimiento nuevo). Un mensaje de WhatsApp
-    // o un cliente añadido a mano no pisan lo que haya.
-    if (m.lead.origen === "formulario") await c.ejecutar("DELETE FROM leads WHERE id = $1", [m.lead.id]);
+    if (!esEjemplo(m.lead)) {
+      const telefono = unificarTelefono(m.lead.telefono);
+      await c.filas("SELECT pg_advisory_xact_lock(hashtext($1::text))", [telefono]);
+      const existente = await fichaPorTelefono(c, telefono);
+      if (existente) {
+        lote.ids.set(m.lead.id, existente);
+        // Volver a dar consentimiento levanta la baja y conserva la ficha y su historial.
+        if (m.lead.origen === "formulario") {
+          await c.ejecutar("UPDATE leads SET silenciado_en=NULL WHERE id=$1", [existente]);
+        }
+        for (const mensaje of m.lead.mensajes) {
+          if (await insertarMensaje(c, existente, mensaje)) {
+            await c.ejecutar("UPDATE leads SET actualizado_en=GREATEST(actualizado_en,$2) WHERE id=$1", [existente, mensaje.ts]);
+          }
+        }
+        return;
+      }
+      await insertarLead(c, { ...m.lead, telefono });
+      return;
+    }
     await insertarLead(c, m.lead);
     return;
   }
 
-  const leadId = m.t === "reserva" ? m.reserva.leadId : m.leadId;
+  const id = m.t === "reserva" ? m.reserva.leadId : m.leadId;
+  const leadId = lote.ids.get(id) ?? id;
   if (lote.borrados.has(leadId)) return;
   if (!lote.bloqueados.has(leadId)) {
     const [lead] = await c.filas("SELECT id FROM leads WHERE id = $1 FOR UPDATE", [leadId]);
@@ -1103,7 +1140,7 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
 
   if (m.t === "mensaje") {
     if (await insertarMensaje(c, leadId, m.mensaje)) {
-      await c.ejecutar("UPDATE leads SET actualizado_en = $1 WHERE id = $2", [m.mensaje.ts, leadId]);
+      await c.ejecutar("UPDATE leads SET actualizado_en = GREATEST(actualizado_en, $1) WHERE id = $2", [m.mensaje.ts, leadId]);
       if (m.mensaje.de === "cliente" && m.nombreDeclarado) {
         const { nombre, anterior } = m.nombreDeclarado;
         await actualizarNombreDeclarado(c, leadId, nombre, anterior);
@@ -1156,7 +1193,7 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
   } else if (m.t === "reserva") {
     const anterior = await visitaActual(c, leadId);
     await c.ejecutar("DELETE FROM visitas WHERE lead_id = $1", [leadId]);
-    await insertarVisita(c, m.reserva);
+    await insertarVisita(c, { ...m.reserva, leadId });
     await c.ejecutar("UPDATE leads SET actualizado_en = $1 WHERE id = $2", [m.ts, leadId]);
     const nueva = m.reserva.texto;
     if (anterior !== nueva) {
@@ -1180,9 +1217,9 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
       await registrarActividad(c, leadId, `permitir-${leadId}-${m.ts}`, texto, m.ts);
     }
   } else if (m.t === "cierre") {
-    await aplicarCierre(c, m);
+    await aplicarCierre(c, { ...m, leadId });
   } else if (m.t === "etapa") {
-    await aplicarEtapa(c, m);
+    await aplicarEtapa(c, { ...m, leadId });
   } else if (m.t === "borrar") {
     if (await borrarLead(c, leadId)) lote.borrados.add(leadId);
     lote.bloqueados.delete(leadId);
@@ -1195,7 +1232,7 @@ async function aplicar(c: Consultas, m: Mutacion, lote: EstadoLote): Promise<voi
 
 /** Aplica los cambios juntos o ninguno. Es idempotente: repetir un lote no duplica nada. */
 export async function guardarMutaciones(mutaciones: Mutacion[]): Promise<void> {
-  const lote: EstadoLote = { bloqueados: new Set(), borrados: new Set() };
+  const lote: EstadoLote = { bloqueados: new Set(), borrados: new Set(), ids: new Map() };
   await transaccion(async (c) => {
     for (const m of mutaciones) await aplicar(c, m, lote);
   });

@@ -8,6 +8,7 @@ services:
       CRM_DOMINIO: ${CRM_DOMINIO:?Define CRM_DOMINIO}
       WAHA_API_KEY: ${WAHA_API_KEY:?Define WAHA_API_KEY}
       WHISPER_LOCAL_URL: http://whisper:8080
+      CRM_CONTACTO_CONFIRMADO: "${CRM_CONTACTO_CONFIRMADO:-}"
       CRM_CARGAR_DEMO_CATALOGO: "${CRM_CARGAR_DEMO_CATALOGO:-0}"
     expose: ["3000"]
     volumes:

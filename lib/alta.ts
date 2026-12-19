@@ -2,7 +2,7 @@
 // Valida, evita mandar dos bienvenidas seguidas, avisa al panel antes de llamar a Meta y solo
 // guarda al cliente si el WhatsApp ha salido (o si se añade a mano sin permiso para escribirle).
 
-import { guardarMutaciones, leerLead } from "./bd";
+import { guardarMutaciones, idFichaPorTelefono, leerLead } from "./bd";
 import { LIMITES, parametroSeguro, textoPlantilla } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
 import { explicar, type CodigoError, type ErrorExplicado } from "./errores";
@@ -115,7 +115,8 @@ export async function darDeAlta(p: PeticionAlta): Promise<ResultadoAlta> {
   const negocio = parametroSeguro(config.negocio.nombre) || parametroSeguro(perfil.nombre) || "el negocio";
 
   // 2. A mano, un móvil que ya está: se abre su ficha, no se pisa nada.
-  const leadId = idDeLead(telefono, perfil.id);
+  const existenteId = await idFichaPorTelefono(telefono).catch(() => undefined);
+  const leadId = existenteId ?? idDeLead(telefono, perfil.id);
   const enmascarado = enmascararTelefono(telefono, prefijo);
   if (manual) {
     const existente = await leerLead(leadId).catch(() => undefined);
@@ -134,7 +135,7 @@ export async function darDeAlta(p: PeticionAlta): Promise<ResultadoAlta> {
       return { ok: false, status: 502, error: "No se ha podido guardar el cliente. Vuelve a intentarlo en un momento." };
     }
     log(`Nuevo cliente: ${nombre} (añadido a mano), sin escribirle por WhatsApp`);
-    return { ok: true, leadId, enviado: false };
+    return { ok: true, leadId: await idFichaPorTelefono(telefono).catch(() => undefined) ?? leadId, enviado: false };
   }
 
   // 4. Con permiso: la bienvenida, una sola vez por minuto y móvil.
@@ -162,6 +163,7 @@ export async function darDeAlta(p: PeticionAlta): Promise<ResultadoAlta> {
   const ahora = Date.now();
   const lead: Lead = crearLead({
     ...base,
+    id: leadId,
     creadoEn: ahora,
     msPrimerWhatsApp: ahora - inicio,
     ...(fuente ? { fuente } : {}),
@@ -191,5 +193,5 @@ export async function darDeAlta(p: PeticionAlta): Promise<ResultadoAlta> {
 
   const segundos = ((ahora - inicio) / 1000).toFixed(1).replace(".", ",");
   log(`Nuevo cliente: ${nombre} (${manual ? "añadido a mano" : "formulario"}) → mensaje de bienvenida enviado en ${segundos} s`);
-  return { ok: true, leadId, enviado: true };
+  return { ok: true, leadId: await idFichaPorTelefono(telefono).catch(() => undefined) ?? leadId, enviado: true };
 }

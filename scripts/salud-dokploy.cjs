@@ -60,7 +60,17 @@ function comprobarDemo() {
   }
 }
 
-Promise.all([comprobar(), comprobarWhisper()]).then(comprobarDemo).catch(() => {
+Promise.all([comprobar(), comprobarWhisper()]).then(() => {
+  comprobarDemo();
+  if (process.env.CRM_CONTACTO_CONFIRMADO) {
+    try {
+      const r = JSON.parse(readFileSync(path.join(path.dirname(process.env.ARCHIVO_CLAVES), "unificacion-chats.json"), "utf8"));
+      console.log(JSON.stringify({ unificacionChats: { reunidas: Number(r.reunidas) || 0, nombreConfirmado: r.nombreConfirmado === true } }));
+    } catch {
+      console.log("Unificación de chats pendiente");
+    }
+  }
+}).catch(() => {
   console.log("El CRM aún no responde");
   process.exitCode = 1;
 });

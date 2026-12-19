@@ -9,7 +9,7 @@ import { nombres } from "./proveedores";
 import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
-import { guardarMutaciones, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { guardarMutaciones, idFichaPorTelefono, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -152,7 +152,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const negocio = parametroSeguro(config.negocio.nombre) || perfil.nombre;
     const prefijo = config.regional.prefijo;
 
-    const leadId = idDeLead(lote.telefono, perfil.id);
+    let leadId = await idFichaPorTelefono(lote.telefono) ?? idDeLead(lote.telefono, perfil.id);
     const primero = lote.mensajes[0];
     const ultimo = lote.mensajes[lote.mensajes.length - 1];
     const skuConsultado = lote.mensajes.filter(m => m.tipo === "texto").map(m => skuDeConsultaCatalogo(m.texto)).findLast(Boolean);
@@ -160,7 +160,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const nuevo = !previo;
     const nombreInicial = primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo);
     const textoNuevo = entrantes.filter(e => e.entendido).map(e => e.mensaje.texto).join(" ");
-    const mensajesParaNombre = entrantes.filter((e, i) => e.entendido && lote.mensajes[i].tipo !== "imagen");
+    const mensajesParaNombre = entrantes.filter((e, i) => e.entendido && lote.mensajes[i].tipo === "texto");
     const declaracion = previo?.estado === "spam" || pideBorrarDatos(textoNuevo) || pideBaja(textoNuevo)
       ? undefined
       : mensajesParaNombre.map(({ mensaje }) => ({ id: mensaje.id, nombre: nombreDePresentacion(mensaje.texto) })).findLast(d => d.nombre);
@@ -193,6 +193,8 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       entrada.push({ t: "estado", leadId, estado: "conversacion", ts: ultimo.ts });
     }
     await guardarMutaciones(entrada);
+    // Otra entrada del mismo número pudo crear la ficha en paralelo con este turno.
+    if (nuevo) leadId = await idFichaPorTelefono(lote.telefono) ?? leadId;
     for (const { mensaje, archivo } of entrantes) {
       if (archivo) await guardarArchivoChat(leadId, mensaje.id, archivo);
     }
@@ -248,7 +250,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
     const motivo = porQueNoContesta(lead, config.sistema);
 
-    // Ya lo lleva una persona, o es spam: el asistente no contesta más a este número con este perfil.
+    // Ya lo lleva una persona, o es spam: el asistente no contesta más a este número.
     if (motivo === "persona" || motivo === "spam") {
       if (!ultimo.wamid.startsWith("wamid.prueba.")) void marcarLeido(ultimo.wamid, false);
       if (motivo === "persona" && pideBaja(textoNuevo)) await guardarMutaciones([{ t: "silencio", leadId, ts: Date.now() }]);
@@ -320,7 +322,10 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       );
       if (spam) {
         // En un envío masivo, los que llegaron antes también lo eran: ya no se les vuelve a contestar.
-        const otros = (await Promise.all(spam.otros.map((telefono) => leerLead(idDeLead(telefono, perfil.id))))).filter(
+        const otros = (await Promise.all(spam.otros.map(async telefono => {
+          const id = await idFichaPorTelefono(telefono);
+          return id ? leerLead(id) : undefined;
+        }))).filter(
           (otro): otro is Lead => !!otro && aplicaReglaSpam(otro) && (otro.estado === "nuevo" || otro.estado === "conversacion"),
         );
         await guardarMutaciones([lead, ...otros].map((l): Mutacion => ({ t: "estado", leadId: l.id, estado: "spam", ts: ahora, motivo: spam.motivo })));
@@ -342,7 +347,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       let salida: SalidaAgente | undefined;
       let fallo: ErrorExplicado | undefined;
 
-      if (!entrantes.some((e) => e.entendido)) {
+      const nombreEnAudio = !declaracion && entrantes.filter(e => e.audio && e.entendido)
+        .map(e => nombreDePresentacion(e.mensaje.texto)).findLast(Boolean);
+      if (nombreEnAudio && nombreEnAudio.toLocaleLowerCase("es") !== lead.nombre.toLocaleLowerCase("es")) {
+        texto = "¿Me confirmas por escrito tu nombre y apellido? Puedes responder «Mi nombre es…» y añadir tu nombre completo.";
+      } else if (!entrantes.some((e) => e.entendido)) {
         const soloAudios = entrantes.every((e) => e.audio);
         texto = soloAudios ? frases.audio : frases.noTexto;
         log(`${soloAudios ? "Audio que no se ha podido entender" : "Mensaje que no es texto"} de ${lead.nombre}: se le pide otra vez`);

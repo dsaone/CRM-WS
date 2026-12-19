@@ -40,6 +40,7 @@ function aplicar(m: Mutacion): void {
 }
 
 vi.mock("./bd", () => ({
+  idFichaPorTelefono: vi.fn(async (telefono: string) => [...bd.leads.values()].find(lead => lead.telefono === telefono)?.id),
   guardarMutaciones: vi.fn(async (ms: Mutacion[]) => {
     bd.guardadas.push(structuredClone(ms));
     for (const m of ms) aplicar(m);
@@ -84,6 +85,7 @@ const eventos = await import("./eventos");
 const { ErrorWhatsApp, enviarTexto, marcarLeido } = await import("./whatsapp");
 const { enmascararTelefono, idDeLead } = await import("./negocio");
 const { procesarLote } = await import("./proceso");
+const { transcribir } = await import("./transcripcion");
 
 // ---- Escenario ----
 
@@ -159,6 +161,26 @@ afterEach(() => vi.restoreAllMocks());
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it("continúa en el mismo chat al cambiar el perfil activo", async () => {
+    const antes = existente();
+    vi.mocked(configuracionActiva).mockResolvedValue({ ...configuracion(), perfil: { ...PERFIL, id: "otro-perfil" } });
+    await procesar(lote("Quiero consultar por una computadora"));
+    expect(bd.leads.size).toBe(1);
+    expect(leadGuardado()?.id).toBe(antes.id);
+    expect(leadGuardado()?.mensajes.some(m => m.texto.includes("computadora"))).toBe(true);
+  });
+
+  it("pide el nombre por escrito después de una nota de voz y lo guarda al confirmarlo", async () => {
+    existente({ nombre: "Lucía Pérez" });
+    vi.mocked(transcribir).mockResolvedValueOnce("Claro, mi nombre es Lucía Perea.");
+    await procesar(lote("(audio)", { tipo: "audio", mediaId: "voz-de-prueba" }));
+    expect(leadGuardado()?.nombre).toBe("Lucía Pérez");
+    expect(enviados()[0]).toContain("confirmas por escrito");
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    await procesar(lote("Mi nombre es Lucía Pérez Díaz"));
+    expect(leadGuardado()?.nombre).toBe("Lucía Pérez Díaz");
+  });
+
   it.each(["persona", "pausa"] as const)("guarda el nombre explícito aunque el asistente no responda (%s)", async modo => {
     const estado = modo === "persona" ? "persona" : "conversacion";
     existente({ estado, nombre: "ExFo99" });
