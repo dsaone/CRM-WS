@@ -19,3 +19,10 @@ export function cifrasDeLaWeb(): string | null {
     return null;
   }
 }
+
+/** El catálogo comprueba la cuenta QR antes de pintar los botones de producto. */
+export async function cifrasDeLaTienda(): Promise<string | null> {
+  if (modoWhatsApp() !== "prueba") return cifrasDeLaWeb();
+  const puente = await consultarPuente().catch(() => null);
+  return puente?.fase === "conectado" ? puente.numero : null;
+}

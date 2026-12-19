@@ -100,7 +100,7 @@ export interface RevisionPrompt { error?: string; avisos: string[]; info: string
 export type IdSeccionConfiguracion = "negocio" | "web" | "asistente" | "agenda" | "whatsapp";
 export const SECCIONES_CONFIGURACION: { id: IdSeccionConfiguracion; nombre: string; ancla: string }[] = [
   { id: "negocio", nombre: "Tu negocio", ancla: "negocio" },
-  { id: "web", nombre: "Tu web", ancla: "web" },
+  { id: "web", nombre: "Tienda en línea", ancla: "web" },
   { id: "asistente", nombre: "Tu asistente", ancla: "asistente" },
   { id: "agenda", nombre: "Horario de citas", ancla: "horario" },
   { id: "whatsapp", nombre: "Conexiones", ancla: "conexiones" },

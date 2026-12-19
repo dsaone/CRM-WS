@@ -1,14 +1,48 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET as fotoPublica } from "@/app/api/foto-articulo/route";
+import { GET as fotoTienda } from "@/app/api/catalogo/foto/route";
 import { crearLead } from "./negocio";
 import { abrir, guardarMutaciones } from "./bd";
 import { analizarImagen, modelosMultimedia, vistaMultimedia } from "./multimedia-ia";
 import { prepararArchivo, urlFotoArticulo } from "./archivos-crm";
-import { buscarArticulos } from "./tienda";
-import { guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
+import { buscarArticulos, consultaDeArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
+import { articuloVisible, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it("conserva la foto anterior, ordena la galería y solo sirve archivos del artículo visible", async () => {
+  const foto = prepararArchivo(Buffer.from("89504e470d0a1a0a00", "hex"), "image/png")!;
+  const datos = { sku: randomUUID(), nombre: "Laptop", categoria: "Computadoras", descripcion: "SSD", precio: 2500000, visible: true };
+  const original = await guardarArticulo({ ...datos, foto });
+  // Artículos de antes de la galería solo tenían foto_id.
+  await (await abrir()).ejecutar("UPDATE articulos_crm SET fotos_ids='[]' WHERE id=$1", [original.id]);
+  expect((await articuloVisible(original.id))?.fotosIds).toEqual([original.fotoId]);
+  const a = await guardarArticulo({ ...datos, id: original.id, galeria: [foto, { id: original.fotoId! }], fotosAnteriores: [original.fotoId!] });
+  const [principal, segunda] = a.fotosIds!;
+  expect(a.fotoId).toBe(principal);
+  expect(segunda).toBe(original.fotoId);
+  const obtener = (id: string, articulo = a.id) => fotoTienda(new Request("https://tienda.test" + urlFotoCatalogo(articulo, id)));
+  expect((await obtener(principal)).status).toBe(200);
+  expect((await obtener(segunda)).status).toBe(200);
+  expect((await obtener(principal, randomUUID())).status).toBe(404);
+  await expect(guardarArticulo({ ...datos, id: a.id, galeria: [], fotosAnteriores: [segunda] })).rejects.toThrow("La galería cambió");
+  await guardarArticulo({ ...datos, id: a.id, galeria: [{ id: segunda }], fotosAnteriores: [principal, segunda] });
+  expect((await obtener(principal)).status).toBe(404);
+  await guardarArticulo({ ...datos, id: a.id, visible: false });
+  expect(await articuloVisible(a.id)).toBeNull();
+  expect((await obtener(segunda)).status).toBe(404);
+}, 20000);
+
+it("mantiene el SKU exacto al abrir WhatsApp, incluso si el nombre coincide con otro artículo", () => {
+  const a = { id: "a", sku: "NX+2", nombre: "Laptop Nova", precio: 300, categoria: "Laptops", descripcion: "", fotoId: null, stock: 1 };
+  const b = { ...a, id: "b", sku: "NX+3", precio: 100 };
+  const consulta = consultaDeArticulo(a);
+  expect(skuDeConsultaCatalogo(consulta)).toBe(a.sku);
+  expect(buscarArticulos([b, a], consulta)).toEqual([a]);
+  expect(buscarArticulos([b, { ...a, stock: 0 }], consulta)).toEqual([]);
+  expect(buscarArticulos([b], consulta)).toEqual([]);
+});
 
 it("controla stock y registra ingresos, costo e inversión sin duplicar movimientos", async () => {
   const a = await guardarArticulo({ sku: randomUUID(), nombre: "Laptop escolar", categoria: "Portátiles", descripcion: "8 GB", precio: 2000000, visible: true });

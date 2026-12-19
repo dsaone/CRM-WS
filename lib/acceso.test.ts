@@ -148,6 +148,8 @@ const RESPUESTA_401 = { tipo: "respuesta", status: 401, cuerpo: JSON_SIN_SESION,
 describe("modo servidor: superficie pública", () => {
   const publicas: PeticionAcceso[] = [
     pet({ ruta: "/" }),
+    pet({ ruta: "/catalogo/articulo" }),
+    pet({ ruta: "/api/catalogo/foto" }),
     pet({ ruta: "/_next/static/chunks/a.js" }),
     pet({ ruta: "/fotos/formulario.webp" }),
     pet({ ruta: "/icono.svg" }),
@@ -324,6 +326,8 @@ describe("la lista pública es exactamente la de I21", () => {
       "GET /favicon.ico",
       "GET /api/logo",
       "GET /api/foto-articulo",
+      "GET /catalogo/*",
+      "GET /api/catalogo/foto",
       "POST /lead",
       "* /webhook",
       "* /api/whatsapp/webhook",

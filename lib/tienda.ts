@@ -7,6 +7,7 @@ export interface Articulo {
   precio: number;
   stock: number;
   fotoId: string | null;
+  fotosIds?: string[];
 }
 export interface ArticuloInventario extends Articulo {
   visible: boolean;
@@ -23,6 +24,26 @@ export interface Inventario {
 export const importeTienda = (centavos: number) =>
   new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", currencyDisplay: "symbol" }).format(centavos / 100);
 
+export const MAX_FOTOS_ARTICULO = 6;
+export const MAX_BYTES_GALERIA = 4_500_000;
+
+export const consultaDeTienda = (negocio: string) => "Hola " + negocio.trim() + ", quisiera información sobre el catálogo.";
+
+export function consultaDeArticulo({ nombre, sku }: Pick<Articulo, "nombre" | "sku">): string {
+  return "Hola, me interesa " + nombre.replace(/\s+/g, " ") + ".\nSKU del catálogo: " + sku.replace(/[\r\n]+/g, " ");
+}
+
+export function skuDeConsultaCatalogo(texto: string): string | undefined {
+  return /^SKU del catálogo:[ \t]*([^\r\n]{1,48})[ \t]*$/imu.exec(texto)?.[1].trim().toUpperCase();
+}
+
+export function coincideSku(a: Pick<Articulo, "sku">, sku: string): boolean {
+  return a.sku.replace(/[\r\n]+/g, " ").toUpperCase() === sku.trim().toUpperCase();
+}
+
+export const urlFotoCatalogo = (articuloId: string, fotoId: string) =>
+  "/api/catalogo/foto?articulo=" + encodeURIComponent(articuloId) + "&id=" + encodeURIComponent(fotoId);
+
 const palabras = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().match(/[a-z0-9]+/g) ?? [];
 const ignorar = new Set("de la el las los un una para con que me mi en por y o del al quiero busco necesito tengo".split(" "));
 const equivalencias: Record<string, string> = { pc: "computadora", laptop: "portatil", notebook: "portatil", celular: "telefono", movil: "telefono", smartphone: "telefono", colegio: "escuela", estudiantil: "escuela", estudiante: "escuela", clases: "escuela", computadoras: "computadora", telefonos: "telefono", celulares: "telefono" };
@@ -32,6 +53,9 @@ const terminos = (s: string): string[] => palabras(s).filter(t => !ignorar.has(t
 });
 
 export function buscarArticulos(articulos: Articulo[], consulta: string): Articulo[] {
+  const sku = skuDeConsultaCatalogo(consulta);
+  const exacto = articulos.find(a => coincideSku(a, sku ?? consulta));
+  if (sku || exacto) return exacto && exacto.stock > 0 ? [exacto] : [];
   const claves = [...new Set(terminos(consulta))];
   if (!claves.length) return [];
   return articulos.filter(a => a.stock > 0).map(a => {

@@ -1,31 +1,25 @@
 "use client";
 
-import { Building2, Hammer, Sparkles, Stethoscope, type LucideIcon } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { useEffect, useId, useRef, useState, type JSX } from "react";
 import { lugarDeZona } from "@/lib/agenda";
 import { colorAGuardar, muestraActiva } from "@/lib/ajustes";
-import type { EstadoPlantilla, RespuestaConfiguracion } from "@/lib/api-tipos";
+import type { RespuestaConfiguracion } from "@/lib/api-tipos";
 import { COLORES_MARCA, LIMITES } from "@/lib/configuracion";
 import { MONEDAS, PAISES, simboloMoneda, type Moneda } from "@/lib/regional";
-import { confirmar } from "../confirmaciones";
 import { claseTarjetaNegocio, ContenidoTarjetaNegocio } from "../tarjeta-negocio";
-import { cambiarDeNegocio, guardarCambiosPerfil, subirLogo, type DestinoAjustes } from "./api";
+import { guardarCambiosPerfil, subirLogo } from "./api";
 import { guardarCampo } from "./guardar";
 import {
   Ayuda,
   BOTON,
-  BOTON_PRINCIPAL,
   CampoTexto,
-  Dialogo,
   ENLACE,
   ENTRADA,
   ErrorCampo,
   EstadoGuardado,
   Fila,
-  FOCO,
   LineaAtencion,
-  menosMovimiento,
-  moverConFlechas,
   Muestras,
   SELECT,
   useGuardado,
@@ -33,18 +27,7 @@ import {
 
 // Bloque 1 · «Tu negocio»: el tipo de negocio, el nombre, el logo, el color y el país.
 
-type IdTarjeta = "reformas" | "inmobiliaria" | "clinica" | "otro";
-
-const TARJETAS: { id: IdTarjeta; preset: "reformas" | "inmobiliaria" | "clinica" | "generico"; Icono: LucideIcon }[] = [
-  { id: "reformas", preset: "reformas", Icono: Hammer },
-  { id: "inmobiliaria", preset: "inmobiliaria", Icono: Building2 },
-  { id: "clinica", preset: "clinica", Icono: Stethoscope },
-  { id: "otro", preset: "generico", Icono: Sparkles },
-];
-
 const VERDE_CLASICO = "#2f9e6e";
-const NOTA_CLAUDE_CODE = "Para adaptarlo a fondo, abre Claude Code en la carpeta del CRM y pídeselo";
-const SIN_APROBAR = "Hasta que Meta apruebe tu mensaje de bienvenida, tu formulario no podrá mandar el WhatsApp. Tu asistente sí contestará a quien te escriba por WhatsApp.";
 
 export interface PropsBloque {
   datos: RespuestaConfiguracion;
@@ -52,197 +35,20 @@ export interface PropsBloque {
   refrescar: () => Promise<void>;
 }
 
-export function BloqueNegocio(p: PropsBloque & { plantillas: EstadoPlantilla[] | null }): JSX.Element {
+export function BloqueNegocio(p: PropsBloque): JSX.Element {
   return (
     <>
-      <TipoDeNegocio {...p} />
+      <div className="py-4">
+        <p className="mb-2 text-sm font-medium">Plantilla de tienda</p>
+        <div className={claseTarjetaNegocio(true) + " max-w-sm cursor-default"}>
+          <ContenidoTarjetaNegocio Icono={ShoppingBag} titulo="Catálogo comercial" detalle="Artículos, fotos y consultas por WhatsApp" elegida />
+        </div>
+      </div>
       <Nombre {...p} />
       <Logo {...p} />
       <Color {...p} />
       <Pais {...p} />
     </>
-  );
-}
-
-// ─── ¿Qué negocio es? ─────────────────────────────────────────────────────────────────────────────
-
-function TipoDeNegocio({ datos, recargar, refrescar, plantillas }: PropsBloque & { plantillas: EstadoPlantilla[] | null }): JSX.Element {
-  const idEtiqueta = useId();
-  const idNota = useId();
-  const activa: IdTarjeta = datos.activa.sector === "personalizado" ? "otro" : datos.activa.sector;
-  const [destino, setDestino] = useState<IdTarjeta | null>(null);
-
-  return (
-    <div className="py-4">
-      <span id={idEtiqueta} className="text-[14px] leading-5 font-medium">
-        ¿Qué negocio es?
-      </span>
-      <div role="radiogroup" aria-labelledby={idEtiqueta} aria-describedby={idNota} onKeyDown={(e) => moverConFlechas(e)} className="mt-2.5 grid grid-cols-4 gap-2.5 max-lg:grid-cols-2">
-        {TARJETAS.map(({ id, preset, Icono }) => {
-          const sector = datos.sectores.find((s) => s.id === preset);
-          const elegida = id === activa;
-          const detalle = elegida && id === "otro" ? datos.activa.negocio.nombre : (sector?.descripcion ?? "");
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={elegida}
-              tabIndex={elegida ? 0 : -1}
-              onClick={() => {
-                if (!elegida) setDestino(id);
-              }}
-              className={`${claseTarjetaNegocio(elegida)} ${FOCO}`}
-            >
-              <ContenidoTarjetaNegocio Icono={Icono} titulo={sector?.etiqueta ?? id} detalle={detalle} elegida={elegida} />
-            </button>
-          );
-        })}
-      </div>
-      <Ayuda id={idNota} className="mt-3">
-        {NOTA_CLAUDE_CODE}
-      </Ayuda>
-      <DialogoCambio
-        destino={destino}
-        cerrar={() => setDestino(null)}
-        datos={datos}
-        plantillas={plantillas}
-        recargar={recargar}
-        refrescar={refrescar}
-      />
-    </div>
-  );
-}
-
-function DialogoCambio(p: PropsBloque & { destino: IdTarjeta | null; cerrar: () => void; plantillas: EstadoPlantilla[] | null }): JSX.Element | null {
-  const { destino, datos } = p;
-  const [nombre, setNombre] = useState("");
-  const [ejemplos, setEjemplos] = useState(false);
-  const [cambiando, setCambiando] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [errorNombre, setErrorNombre] = useState<string | null>(null);
-  const campoNombre = useRef<HTMLInputElement>(null);
-  const idNombre = useId();
-  const idCasilla = useId();
-  const idErrorNombre = useId();
-
-  // Al abrir: la casilla marcada si había ejemplos cargados, y sin errores de antes.
-  useEffect(() => {
-    if (!destino) return;
-    setNombre("");
-    setEjemplos(datos.ejemplos.ejemplo > 0);
-    setError(null);
-    setErrorNombre(null);
-    setCambiando(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [destino]);
-
-  if (!destino) return null;
-  const tarjeta = TARJETAS.find((t) => t.id === destino)!;
-  const sector = datos.sectores.find((s) => s.id === tarjeta.preset);
-  const esOtro = destino === "otro";
-  const nombreLimpio = nombre.trim();
-  const tipo = esOtro ? nombreLimpio || "tu negocio" : (sector?.etiqueta ?? destino);
-  // Solo importa con el formulario: con el botón de WhatsApp el cliente escribe primero y no hace falta.
-  const sinAprobar =
-    datos.activa.web.entrada === "formulario" &&
-    !!sector &&
-    !!p.plantillas?.some((e) => e.nombre === sector.plantilla.nombre && e.idioma === sector.plantilla.idioma && e.estado !== "APROBADA");
-
-  const cerrar = () => {
-    if (!cambiando) p.cerrar();
-  };
-
-  const cambiar = async () => {
-    if (esOtro && (nombreLimpio.length < 1 || nombreLimpio.length > LIMITES.nombreNegocio)) {
-      setErrorNombre(`Ponle un nombre, de 1 a ${LIMITES.nombreNegocio} caracteres`);
-      campoNombre.current?.focus();
-      return;
-    }
-    setCambiando(true);
-    setError(null);
-    const d: DestinoAjustes = esOtro ? { nuevo: { nombre: nombreLimpio, base: "generico", sustituir: true } } : { sector: destino as "reformas" | "inmobiliaria" | "clinica" };
-    const r = await cambiarDeNegocio(d, ejemplos ? "sustituir" : "borrar");
-    if (!r.ok) {
-      setCambiando(false);
-      setError(r.error);
-      return;
-    }
-    const conTransicion = document as Document & { startViewTransition?: (f: () => Promise<void>) => unknown };
-    if (!menosMovimiento() && typeof conTransicion.startViewTransition === "function") {
-      try {
-        conTransicion.startViewTransition(() => p.refrescar());
-      } catch {
-        void p.refrescar();
-      }
-    } else void p.refrescar();
-    confirmar(`Listo: ahora el CRM es de ${esOtro ? nombreLimpio : (sector?.etiqueta ?? destino)}`);
-    for (const aviso of r.avisos) confirmar(aviso, { ms: 6_000 });
-    setCambiando(false);
-    p.cerrar();
-    void p.recargar();
-  };
-
-  return (
-    <Dialogo
-      abierto
-      cerrar={cerrar}
-      titulo={`¿Pasar a ${tipo}?`}
-      descripcion="Cambian el asistente, el horario y las palabras del panel. Tus clientes reales no se tocan."
-      focoInicial={esOtro ? campoNombre : undefined}
-      acciones={
-        <>
-          <button type="button" onClick={cerrar} disabled={cambiando} className={BOTON}>
-            Cancelar
-          </button>
-          <button type="button" onClick={() => void cambiar()} disabled={cambiando} className={BOTON_PRINCIPAL}>
-            {cambiando ? "Cambiando…" : "Cambiar"}
-          </button>
-        </>
-      }
-    >
-      {esOtro && (
-        <div className="mt-5">
-          <label htmlFor={idNombre} className="text-[14px] leading-5 font-medium">
-            ¿Cómo se llama tu negocio?
-          </label>
-          <input
-            ref={campoNombre}
-            id={idNombre}
-            value={nombre}
-            required
-            maxLength={LIMITES.nombreNegocio}
-            autoComplete="off"
-            aria-invalid={errorNombre ? true : undefined}
-            aria-describedby={errorNombre ? idErrorNombre : undefined}
-            onChange={(e) => {
-              setNombre(e.target.value);
-              setErrorNombre(null);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                void cambiar();
-              }
-            }}
-            className={`${ENTRADA} mt-2 w-full`}
-          />
-          <ErrorCampo id={idErrorNombre} error={errorNombre} />
-        </div>
-      )}
-      <label htmlFor={idCasilla} className="mt-5 flex cursor-pointer items-start gap-2.5 text-[14px] leading-5">
-        <input
-          id={idCasilla}
-          type="checkbox"
-          checked={ejemplos}
-          onChange={(e) => setEjemplos(e.target.checked)}
-          className="mt-0.5 size-4 shrink-0 cursor-pointer accent-tinta"
-        />
-        <span>Cargar clientes de ejemplo de {tipo}</span>
-      </label>
-      {sinAprobar && <LineaAtencion className="mt-4">{SIN_APROBAR}</LineaAtencion>}
-      <ErrorCampo error={error} />
-    </Dialogo>
   );
 }
 

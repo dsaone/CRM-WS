@@ -1,8 +1,8 @@
 "use client";
 
-import { Archive, Box, CircleDollarSign, ImagePlus, PackagePlus, Pencil, Plus, Search, ShoppingBag } from "lucide-react";
+import { Archive, Box, CircleDollarSign, ExternalLink, ImagePlus, PackagePlus, Pencil, Plus, Search, ShoppingBag } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { importeTienda, type ArticuloInventario, type Inventario } from "@/lib/tienda";
+import { importeTienda, MAX_FOTOS_ARTICULO, type ArticuloInventario, type Inventario } from "@/lib/tienda";
 import { confirmar } from "./confirmaciones";
 
 const CAMPO = "mt-1 min-h-10 w-full rounded-lg border border-linea bg-white px-3 py-2 font-normal text-sm";
@@ -26,17 +26,51 @@ function importe(formulario: FormData, nombre: string) {
 }
 
 async function fotoDe(file: File) {
-  if (file.size > 2_500_000) throw new Error("La foto puede pesar hasta 2,5 MB.");
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Usa imágenes JPEG, PNG o WebP.");
+  const limite = 650_000;
+  let archivo: Blob = file;
+  if (file.size > limite) {
+    const imagen = await createImageBitmap(file);
+    try {
+      const lienzo = document.createElement("canvas");
+      const contexto = lienzo.getContext("2d");
+      if (!contexto) throw new Error("El navegador no pudo preparar la foto.");
+      for (const lado of [1600, 1200, 900, 640]) {
+        const escala = Math.min(1, lado / Math.max(imagen.width, imagen.height));
+        lienzo.width = Math.max(1, Math.round(imagen.width * escala));
+        lienzo.height = Math.max(1, Math.round(imagen.height * escala));
+        contexto.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
+        const reducida = await new Promise<Blob | null>(resolver => lienzo.toBlob(resolver, "image/webp", 0.84));
+        if (reducida && reducida.size <= limite) { archivo = reducida; break; }
+      }
+      if (archivo === file) throw new Error("Reduce el tamaño de «" + file.name + "» e inténtalo de nuevo.");
+    } finally {
+      imagen.close();
+    }
+  }
   const data = await new Promise<string>((resolver, rechazar) => {
     const lector = new FileReader();
     lector.onload = () => resolver(String(lector.result).split(",")[1]);
     lector.onerror = rechazar;
-    lector.readAsDataURL(file);
+    lector.readAsDataURL(archivo);
   });
-  return { mime: file.type, datos: data };
+  return { mime: archivo.type, datos: data };
 }
 
 type Editor = { tipo: "articulo"; articulo?: ArticuloInventario } | { tipo: "entrada" | "venta"; articulo: ArticuloInventario; id: string };
+type FotoPendiente = string | File;
+
+function Miniatura({ foto }: { foto: FotoPendiente }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (typeof foto === "string") return;
+    const temporal = URL.createObjectURL(foto);
+    setUrl(temporal);
+    return () => URL.revokeObjectURL(temporal);
+  }, [foto]);
+  const src = typeof foto === "string" ? "/api/medio?id=" + encodeURIComponent(foto) : url;
+  return src ? <img src={src} alt="" className="size-16 shrink-0 rounded-lg bg-lienzo object-contain" /> : null;
+}
 
 export function VistaArticulos() {
   const [datos, setDatos] = useState<Inventario | null>(null);
@@ -44,12 +78,17 @@ export function VistaArticulos() {
   const [editor, setEditor] = useState<Editor | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
+  const [galeria, setGaleria] = useState<FotoPendiente[]>([]);
   const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => { if (editor) formulario.current?.querySelector<HTMLInputElement>("input")?.focus(); }, [editor]);
   const refrescar = useCallback(async () => setDatos(await leerJSON(await fetch("/api/articulos", { cache: "no-store" }))), []);
   useEffect(() => { void refrescar().catch(() => setError("No se pudieron cargar los artículos.")); }, [refrescar]);
 
-  function editar(e: Editor | null) { setError(""); setEditor(e); }
+  function editar(e: Editor | null) {
+    setError("");
+    setGaleria(e?.tipo === "articulo" ? e.articulo?.fotosIds ?? [] : []);
+    setEditor(e);
+  }
 
   async function guardar(ev: FormEvent<HTMLFormElement>) {
     ev.preventDefault();
@@ -60,10 +99,12 @@ export function VistaArticulos() {
     try {
       let cuerpo: object;
       if (editor.tipo === "articulo") {
-        const archivo = form.get("foto");
-        const foto = archivo instanceof File && archivo.size ? await fotoDe(archivo) : form.get("quitarFoto") ? null : undefined;
+        const fotosAnteriores = editor.articulo?.fotosIds ?? [];
+        const cambio = galeria.length !== fotosAnteriores.length || galeria.some((foto, i) => foto !== fotosAnteriores[i]);
+        const fotos = cambio ? await Promise.all(galeria.map(foto => typeof foto === "string" ? { id: foto } : fotoDe(foto))) : undefined;
         cuerpo = { accion: "guardar", id: editor.articulo?.id, sku: form.get("sku"), nombre: form.get("nombre"), categoria: form.get("categoria"),
-          descripcion: form.get("descripcion"), precio: importe(form, "precio"), visible: !!form.get("visible"), foto };
+          descripcion: form.get("descripcion"), precio: importe(form, "precio"), visible: !!form.get("visible"),
+          ...(fotos ? { galeria: fotos, fotosAnteriores } : {}) };
       } else {
         cuerpo = { accion: "movimiento", tipo: editor.tipo, id: editor.id, articuloId: editor.articulo.id,
           cantidad: Number(form.get("cantidad")), unitario: importe(form, "unitario") };
@@ -105,7 +146,10 @@ export function VistaArticulos() {
           <Search className="size-4 text-secundario" aria-hidden />
           <input value={filtro} onChange={e => setFiltro(e.target.value)} type="search" placeholder="Buscar artículo o SKU" aria-label="Buscar artículo o SKU" className="min-h-10 min-w-0 text-sm outline-none" />
         </label>
-        <button type="button" className={PRIMARIO} onClick={() => editar({ tipo: "articulo" })}><Plus className="size-4" aria-hidden />Nuevo artículo</button>
+        <div className="flex flex-wrap gap-2">
+          <a href="/" target="_blank" rel="noopener noreferrer" className={BOTON}>Ver tienda <ExternalLink className="size-3.5" aria-hidden /></a>
+          <button type="button" className={PRIMARIO} onClick={() => editar({ tipo: "articulo" })}><Plus className="size-4" aria-hidden />Nuevo artículo</button>
+        </div>
       </div>
       {editor && <form ref={formulario} key={editor.tipo + (a?.id ?? "")} onSubmit={guardar} className="rounded-xl border border-linea bg-white p-4 sm:p-5">
         <h2 className="mb-4 text-base font-semibold">{editor.tipo === "articulo" ? (a ? "Editar artículo" : "Nuevo artículo") : (editor.tipo === "entrada" ? "Entrada de stock" : "Registrar venta")}</h2>
@@ -118,11 +162,36 @@ export function VistaArticulos() {
             <div className="sm:col-span-2"><Campo nombre="Descripción y especificaciones">
               <textarea name="descripcion" className={CAMPO} rows={3} maxLength={2000} defaultValue={a?.descripcion} placeholder="Memoria RAM, almacenamiento y usos recomendados" />
             </Campo></div>
-            <Campo nombre="Foto principal"><input name="foto" type="file" accept="image/jpeg,image/png,image/webp" className={CAMPO} /></Campo>
-            <div className="space-y-1.5">
-              <label className="block text-sm"><input type="checkbox" name="visible" defaultChecked={a?.visible ?? true} /> Disponible en el catálogo del asistente</label>
-              {a?.fotoId && <label className="block text-sm"><input type="checkbox" name="quitarFoto" /> Quitar la foto actual</label>}
+            <div className="sm:col-span-2">
+              <Campo nombre={"Fotos del artículo · " + galeria.length + " de " + MAX_FOTOS_ARTICULO}>
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple className={CAMPO}
+                  disabled={ocupado || galeria.length >= MAX_FOTOS_ARTICULO} onChange={e => {
+                    const fotos = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (fotos.length + galeria.length > MAX_FOTOS_ARTICULO) {
+                      setError("Puedes añadir hasta " + MAX_FOTOS_ARTICULO + " fotos en total.");
+                      return;
+                    }
+                    setError("");
+                    setGaleria([...galeria, ...fotos]);
+                  }} />
+              </Campo>
+              {galeria.length > 0 && <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+                {galeria.map((foto, i) => <li key={i} className="flex min-w-0 items-center gap-2 rounded-lg border border-linea p-2">
+                  <Miniatura foto={foto} />
+                  <div className="min-w-0">
+                    <p className="mb-1 truncate text-xs font-medium">{i === 0 ? "Foto principal" : "Foto " + (i + 1)}</p>
+                    <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs">
+                      {i > 0 && <button type="button" className="underline" disabled={ocupado}
+                        onClick={() => setGaleria([foto, ...galeria.filter((_, j) => i !== j)])}>Hacer principal</button>}
+                      <button type="button" className="underline" disabled={ocupado}
+                        onClick={() => setGaleria(galeria.filter((_, j) => i !== j))}>Quitar</button>
+                    </div>
+                  </div>
+                </li>)}
+              </ul>}
             </div>
+            <label className="block text-sm sm:col-span-2"><input type="checkbox" name="visible" defaultChecked={a?.visible ?? true} /> Mostrar en la tienda y en el catálogo del asistente</label>
           </div>
         </> : <>
           <p className="mb-3 text-sm text-secundario">{a?.nombre} · {a?.stock} en stock</p>

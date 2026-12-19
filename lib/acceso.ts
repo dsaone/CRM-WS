@@ -80,6 +80,8 @@ export const RUTAS_PUBLICAS_SERVIDOR: readonly string[] = [
   "GET /favicon.ico",
   "GET /api/logo",
   "GET /api/foto-articulo",
+  "GET /catalogo/*",
+  "GET /api/catalogo/foto",
   "POST /lead",
   "* /webhook",
   "* /api/whatsapp/webhook",

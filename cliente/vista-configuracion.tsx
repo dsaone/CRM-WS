@@ -97,10 +97,10 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
     <div className="flex w-full flex-col gap-5 pb-10">
       <AjustesMultimedia />
       <Bloque id={SECCION.negocio.ancla} titulo={SECCION.negocio.nombre} tituloRef={refTitulo("negocio")}>
-        <BloqueNegocio {...comun} plantillas={plantillas} />
+        <BloqueNegocio {...comun} />
       </Bloque>
       <Bloque id={SECCION.web.ancla} titulo={SECCION.web.nombre} tituloRef={refTitulo("web")}>
-        <BloqueWeb {...comun} />
+        <BloqueWeb />
       </Bloque>
       <Bloque id={SECCION.asistente.ancla} titulo={SECCION.asistente.nombre} tituloRef={refTitulo("asistente")}>
         <SelectorIA />

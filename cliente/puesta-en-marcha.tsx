@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Building2, Check, CheckCircle2, Copy, ExternalLink, Hammer, QrCode, Sparkles, Stethoscope, X, type LucideIcon } from "lucide-react";
+import { ArrowRight, Check, CheckCircle2, Copy, ExternalLink, QrCode, ShoppingBag, X } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -15,7 +15,7 @@ import {
   type RefObject,
 } from "react";
 import type { EstadoApp, EstadoClave, EstadoPlantilla, PasoMeta, PasoPuesta, PeticionConectarMeta, Puesta } from "@/lib/api-tipos";
-import { LIMITES, textoPlantilla, type SectorPreset } from "@/lib/configuracion";
+import { LIMITES, textoPlantilla } from "@/lib/configuracion";
 import { PISTA_PUBLICAR, pasosMeta } from "@/lib/pasos-meta";
 import { pedirRefrescoConexiones } from "@/lib/refresco-conexiones";
 import type { Bd, Lead } from "@/lib/tipos";
@@ -23,6 +23,7 @@ import { conectarMeta, crearPlantillas, guardarClave, leerClaves, leerPlantillas
 import { SelectorIA } from "./selector-ia";
 import { ATRIBUTOS_CLAVE, ClaveGuardada, ESTILOS, fraseDeError } from "./campo-clave";
 import { ESTILOS_TOQUE } from "./configuracion/controles";
+import { guardarCampo } from "./configuracion/guardar";
 import { ChatDePrueba } from "./chat-de-prueba";
 import { Estado, EstadoDeMensaje, PruebaWhatsApp } from "./configuracion/conexiones";
 import { confirmar } from "./confirmaciones";
@@ -563,13 +564,6 @@ function AvisoPrueba(p: { seguir: () => void; volver?: () => void; oficial: () =
 
 // ─── Paso 1 · ¿Qué negocio es? ───────────────────────────────────────────────────────────────────
 
-const TIPOS: { id: SectorPreset; nombre: string; Icono: LucideIcon }[] = [
-  { id: "reformas", nombre: "Reformas", Icono: Hammer },
-  { id: "inmobiliaria", nombre: "Inmobiliaria", Icono: Building2 },
-  { id: "clinica", nombre: "Clínica", Icono: Stethoscope },
-  { id: "generico", nombre: "Otro", Icono: Sparkles },
-];
-
 const TIPOS_LOGO = new Set(["image/png", "image/jpeg", "image/webp"]);
 const NO_ES_IMAGEN = "Súbelo en PNG, JPG o WebP";
 const PESA_DEMASIADO = "El logo pesa demasiado: prueba con uno más pequeño";
@@ -615,11 +609,8 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
   const { estado } = p;
   const id = useId();
   const config = estado.configuracion;
-  const [tipo, setTipo] = useState<SectorPreset>(config.sector === "personalizado" ? "generico" : config.sector);
   const [nombre, setNombre] = useState(config.guardada ? config.negocio.nombre : "");
-  const [descripciones, setDescripciones] = useState<Partial<Record<SectorPreset, string>> | null>(null);
   const [logo, setLogo] = useState<string | null>(null);
-  const [ejemplos, setEjemplos] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<{ texto: string; campo?: "nombre" | "logo" } | null>(null);
   const archivo = useRef<HTMLInputElement>(null);
@@ -628,11 +619,6 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
 
   useEffect(() => {
     montado.current = true;
-    void pedir("/api/configuracion").then((r) => {
-      if (!montado.current || !r.ok || !Array.isArray(r.datos.sectores)) return;
-      const lista = r.datos.sectores as { id: SectorPreset; descripcion?: unknown }[];
-      setDescripciones(Object.fromEntries(lista.filter((s) => typeof s.descripcion === "string").map((s) => [s.id, s.descripcion as string])));
-    });
     return () => {
       montado.current = false;
     };
@@ -665,12 +651,9 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
     }
     setGuardando(true);
     setError(null);
-    const modoEjemplos = ejemplos ? "sustituir" : "borrar";
-    const cuerpo =
-      tipo === "generico"
-        ? { destino: { nuevo: { nombre: limpio, base: "generico", sustituir: true } }, ejemplos: modoEjemplos }
-        : { destino: { sector: tipo }, ejemplos: modoEjemplos, nombre: limpio };
-    const r = await pedir("/api/configuracion/sector", cuerpo);
+    const r = config.guardada
+      ? await guardarCampo("negocio.nombre", limpio).then(resultado => resultado.ok ? { ...resultado, datos: {} as Datos } : resultado)
+      : await pedir("/api/configuracion/sector", { destino: { nuevo: { nombre: limpio, base: "generico", sustituir: true } }, ejemplos: "borrar" });
     if (!montado.current) return;
     if (!r.ok) {
       setGuardando(false);
@@ -705,24 +688,9 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
           void seguir();
         }}
       >
-        <fieldset className="flex flex-col gap-3">
-          <legend className="sr-only">Tipo de negocio</legend>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {TIPOS.map(({ id: tipoId, nombre: etiqueta, Icono }) => (
-              <label key={tipoId} className={`${claseTarjetaNegocio(tipo === tipoId)} has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-tinta`}>
-                <input
-                  type="radio"
-                  name={`${id}-tipo`}
-                  value={tipoId}
-                  checked={tipo === tipoId}
-                  onChange={() => setTipo(tipoId)}
-                  className="sr-only"
-                />
-                <ContenidoTarjetaNegocio Icono={Icono} titulo={etiqueta} detalle={descripciones?.[tipoId]} elegida={tipo === tipoId} />
-              </label>
-            ))}
-          </div>
-        </fieldset>
+        <div className={claseTarjetaNegocio(true) + " max-w-sm cursor-default"}>
+          <ContenidoTarjetaNegocio Icono={ShoppingBag} titulo="Catálogo comercial" detalle="Artículos, fotos y consultas por WhatsApp" elegida />
+        </div>
 
         <div className="flex flex-col gap-1.5">
           <label htmlFor={`${id}-nombre`} className={ESTILOS.etiqueta}>
@@ -791,11 +759,6 @@ function PasoNegocio(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar: () =
             </div>
           </div>
         </div>
-
-        <label className="flex w-fit cursor-pointer items-center gap-2.5 text-[14px] leading-5 text-tinta">
-          <input type="checkbox" checked={ejemplos} onChange={(evento) => setEjemplos(evento.target.checked)} className="size-4 cursor-pointer accent-[#141414]" />
-          Cargar clientes de ejemplo para ver cómo queda
-        </label>
 
         <div className="flex flex-col gap-3">
           {error && (

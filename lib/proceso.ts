@@ -2,7 +2,7 @@ import { analizarImagen } from "./multimedia-ia";
 import { recibirArchivo } from "./medios-entrada";
 import { urlFotoArticulo } from "./archivos-crm";
 import { catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
-import { importeTienda } from "./tienda";
+import { consultaDeTienda, importeTienda, skuDeConsultaCatalogo } from "./tienda";
 import { enviarImagen, escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
@@ -155,6 +155,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const leadId = idDeLead(lote.telefono, perfil.id);
     const primero = lote.mensajes[0];
     const ultimo = lote.mensajes[lote.mensajes.length - 1];
+    const skuConsultado = lote.mensajes.filter(m => m.tipo === "texto").map(m => skuDeConsultaCatalogo(m.texto)).findLast(Boolean);
     const previo = await leerLead(leadId);
     const nuevo = !previo;
     const nombreInicial = primero.nombrePerfil || enmascararTelefono(lote.telefono, prefijo);
@@ -168,7 +169,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     if (!previo) {
       // Sin nombre de perfil se guarda la máscara: el nombre sale en la terminal; el teléfono entero está en `telefono`.
       // El anuncio de Meta manda; si no, el mensaje que escribe solo el botón de la web dice que viene de ella.
-      const fuente = fuenteDeReferido(primero.referido) ?? (primero.tipo === "texto" && esMensajeDeLaWeb(primero.texto, mensajeWeb(config)) ? { ...FUENTE_WEB } : undefined);
+      const desdeWeb = primero.tipo === "texto" &&
+        (esMensajeDeLaWeb(primero.texto, consultaDeTienda(config.negocio.nombre)) || esMensajeDeLaWeb(primero.texto, mensajeWeb(config)));
+      const fuente = fuenteDeReferido(primero.referido) ?? (skuConsultado || desdeWeb ? { ...FUENTE_WEB } : undefined);
       entrada.push({
         t: "lead",
         lead: crearLead({
@@ -349,6 +352,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
           salida = await ejecutarAgente({
             ...entradaParaAgente({ perfil, config, lead, reservas, senal }),
             tienda,
+            skuConsultado,
             textoParaNombre: declaracion ? undefined : mensajesParaNombre.map(e => e.mensaje.texto).join("\n"),
           });
           texto = salida.texto;

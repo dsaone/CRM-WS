@@ -100,6 +100,16 @@ it("recomienda artículos del inventario sin reservar citas ni seleccionar equip
 });
 
 describe("herramientas", () => {
+  it("le da al asistente el artículo exacto al entrar desde su enlace", async () => {
+    const a = { id: "a", sku: "NX-2", nombre: "Laptop Nova", precio: 300, categoria: "Laptops", descripcion: "SSD de 512 GB", fotoId: null, stock: 0 };
+    const b = { ...a, id: "b", sku: "NX-3", descripcion: "SSD de 256 GB", stock: 2 };
+    const m = modelo(texto("La Laptop Nova de 512 GB está agotada."));
+    await ejecutarAgente({ ...entrada(lead(), m), tienda: [b, a], skuConsultado: a.sku });
+    const prompt = JSON.stringify(m.doGenerateCalls[0].prompt);
+    expect(prompt).toContain("SSD de 512 GB");
+    expect(prompt).not.toContain("SSD de 256 GB");
+  });
+
   it.each([
     ["Soy Lucía Pérez, quisiera información.", "Lucía Pérez", true],
     ["Soy Lucía, quisiera información.", "Lucía Pérez", false],

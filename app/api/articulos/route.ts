@@ -1,16 +1,20 @@
 import { z } from "zod";
 import { ES_ID, MAX_FOTO, prepararArchivo } from "@/lib/archivos-crm";
 import { ErrorInventario, guardarArticulo, leerInventario, registrarMovimiento } from "@/lib/tienda-db";
+import { MAX_BYTES_GALERIA, MAX_FOTOS_ARTICULO } from "@/lib/tienda";
 
 export const dynamic = "force-dynamic";
 const id = z.string().regex(ES_ID);
 const precio = z.number().int().min(0).max(100_000_000);
+const archivo = z.object({ mime: z.enum(["image/jpeg", "image/png", "image/webp"]), datos: z.string().min(4).max(Math.ceil(MAX_FOTO / 3) * 4).regex(/^[a-zA-Z0-9+/]+={0,2}$/) });
 const accion = z.discriminatedUnion("accion", [
   z.object({
-    accion: z.literal("guardar"), id: id.optional(), sku: z.string().trim().min(1).max(48).transform(s => s.toUpperCase()),
+    accion: z.literal("guardar"), id: id.optional(), sku: z.string().trim().min(1).max(48).regex(/^[^\r\n]+$/).transform(s => s.toUpperCase()),
     nombre: z.string().trim().min(1).max(100), categoria: z.string().trim().min(1).max(60),
     descripcion: z.string().trim().max(2000), visible: z.boolean(), precio,
-    foto: z.object({ mime: z.enum(["image/jpeg", "image/png", "image/webp"]), datos: z.string().min(4).max(Math.ceil(MAX_FOTO / 3) * 4).regex(/^[a-zA-Z0-9+/]+={0,2}$/) }).nullish(),
+    foto: archivo.nullish(),
+    galeria: z.array(z.union([z.object({ id }), archivo])).max(MAX_FOTOS_ARTICULO).optional(),
+    fotosAnteriores: z.array(id).max(MAX_FOTOS_ARTICULO).optional(),
   }),
   z.object({
     accion: z.literal("movimiento"), id, articuloId: id, tipo: z.enum(["entrada", "venta"]),
@@ -31,7 +35,17 @@ export async function POST(request: Request) {
     else {
       const foto = d.foto ? prepararArchivo(Buffer.from(d.foto.datos, "base64"), d.foto.mime) : d.foto;
       if (d.foto && !foto) return Response.json({ error: "Usa una imagen JPEG, PNG o WebP de hasta 2,5 MB." }, { status: 400 });
-      await guardarArticulo({ ...d, foto });
+      let bytes = 0;
+      const galeria = d.galeria?.map(entrada => {
+        if ("id" in entrada) return entrada;
+        const datos = Buffer.from(entrada.datos, "base64");
+        bytes += datos.length;
+        return prepararArchivo(datos, entrada.mime);
+      });
+      if (bytes > MAX_BYTES_GALERIA || galeria?.some(f => !f)) {
+        return Response.json({ error: "Usa fotos JPEG, PNG o WebP de hasta 2,5 MB cada una y 4,5 MB por carga." }, { status: 400 });
+      }
+      await guardarArticulo({ ...d, foto, galeria: galeria?.filter(f => f !== null) });
     }
     return Response.json({ ok: true });
   } catch (e) {

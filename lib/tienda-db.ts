@@ -5,17 +5,34 @@ import type { Articulo, ArticuloInventario, Inventario } from "./tienda";
 
 interface FilaArticulo {
   id: string; sku: string; nombre: string; categoria: string; descripcion: string;
-  precio: number; stock: number; foto_id: string | null; valor_stock: number; visible: boolean;
+  precio: number; stock: number; foto_id: string | null; fotos_ids: string[]; valor_stock: number; visible: boolean;
 }
 interface TotalesArticulo { vendidos: number; ingresos: number; costo_vendido: number; invertido: number }
 
 const articulo = (f: FilaArticulo): Articulo => ({
   id: f.id, sku: f.sku, nombre: f.nombre, categoria: f.categoria, descripcion: f.descripcion,
   precio: Number(f.precio), stock: Number(f.stock), fotoId: f.foto_id,
+  fotosIds: f.fotos_ids.length ? f.fotos_ids : f.foto_id ? [f.foto_id] : [],
 });
 
 export async function catalogoTienda(): Promise<Articulo[]> {
   return (await (await abrir()).filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE visible ORDER BY nombre, sku")).map(articulo);
+}
+
+export async function articuloVisible(id: string): Promise<Articulo | null> {
+  const [f] = await (await abrir()).filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE id=$1 AND visible", [id]);
+  return f ? articulo(f) : null;
+}
+
+export async function leerFotoVisible(articuloId: string, fotoId: string): Promise<Foto | null> {
+  const [f] = await (await abrir()).filas<Foto>(
+    `SELECT f.mime, encode(f.contenido,'base64') AS datos
+     FROM articulos_crm a JOIN archivos_crm f ON f.id=$2 AND f.lead_id IS NULL
+     WHERE a.id=$1 AND a.visible AND (a.foto_id=f.id OR a.fotos_ids ? f.id)
+       AND f.mime IN ('image/jpeg', 'image/png', 'image/webp')`,
+    [articuloId, fotoId],
+  );
+  return f ?? null;
 }
 
 export async function leerInventario(): Promise<Inventario> {
@@ -64,6 +81,8 @@ export async function guardarArchivoChat(leadId: string, mensajeId: string, arch
 interface FichaArticulo {
   id?: string; sku: string; nombre: string; categoria: string; descripcion: string;
   precio: number; visible: boolean; foto?: Foto | null;
+  galeria?: ({ id: string } | Foto)[];
+  fotosAnteriores?: string[];
 }
 
 export class ErrorInventario extends Error {}
@@ -73,13 +92,29 @@ export async function guardarArticulo(a: FichaArticulo) {
     const id = a.id ?? randomUUID();
     const [actual] = await c.filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE id=$1 FOR UPDATE", [id]);
     if (a.id && !actual) throw new ErrorInventario("Ese artículo ya no existe.");
-    const foto = a.foto === undefined ? actual?.foto_id ?? null : a.foto ? await insertarArchivo(c, a.foto, null) : null;
+    const anteriores = actual ? articulo(actual).fotosIds ?? [] : [];
+    let fotos = anteriores;
+    if (a.galeria !== undefined) {
+      if (a.fotosAnteriores && a.fotosAnteriores.join(",") !== anteriores.join(",")) {
+        throw new ErrorInventario("La galería cambió. Vuelve a abrir el artículo.");
+      }
+      fotos = [];
+      for (const elemento of a.galeria) {
+        if ("id" in elemento) {
+          if (!anteriores.includes(elemento.id) || fotos.includes(elemento.id)) throw new ErrorInventario("La galería cambió. Vuelve a abrir el artículo.");
+          fotos.push(elemento.id);
+        } else fotos.push(await insertarArchivo(c, elemento, null));
+      }
+    } else if (a.foto !== undefined) {
+      const principal = a.foto ? await insertarArchivo(c, a.foto, null) : null;
+      fotos = principal ? [principal, ...anteriores.slice(1)] : anteriores.slice(1);
+    }
     const [f] = await c.filas<FilaArticulo>(
-      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(id) DO UPDATE SET
+      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(id) DO UPDATE SET
          sku=excluded.sku,nombre=excluded.nombre,categoria=excluded.categoria,descripcion=excluded.descripcion,
-         precio=excluded.precio,foto_id=excluded.foto_id,visible=excluded.visible RETURNING *`,
-      [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,foto,a.visible],
+         precio=excluded.precio,foto_id=excluded.foto_id,visible=excluded.visible,fotos_ids=excluded.fotos_ids RETURNING *`,
+      [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,fotos[0] ?? null,a.visible,JSON.stringify(fotos)],
     );
     return articulo(f);
   });
