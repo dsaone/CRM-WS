@@ -5,7 +5,7 @@ import { explicarMeta } from "@/lib/errores";
 import { registrarWebhook } from "@/lib/eventos";
 import { log, logAviso, logError, recortar } from "@/lib/log";
 import { leerModoPrueba, modoWhatsApp } from "@/lib/modo-prueba";
-import { estaPermitido } from "@/lib/modo-prueba-reglas";
+import { admiteNumeroQr } from "@/lib/modo-prueba-reglas";
 import { unificarTelefono } from "@/lib/negocio";
 import { procesarLote } from "@/lib/proceso";
 import type { CambioEntrega, Entrante, EstadoEntrega, MensajeWaha, ReferidoMeta } from "@/lib/tipos";
@@ -144,8 +144,7 @@ export async function POST(request: Request) {
   for (const valor of valores) {
     for (const mensaje of valor?.messages ?? []) {
       if (mensaje.type === "reaction") continue;
-      // Modo prueba: quien no está en la lista de números permitidos no existe (ni se guarda ni se contesta).
-      if (prueba && !estaPermitido(String(mensaje.from ?? ""), leerModoPrueba()?.permitidos ?? [])) continue;
+      if (prueba && !admiteNumeroQr(String(mensaje.from ?? ""), leerModoPrueba())) continue;
       const contacto = valor?.contacts?.find((c) => c.wa_id === mensaje.from);
       const esAudio = mensaje.type === "audio" && !!mensaje.audio?.id;
       const esImagen = mensaje.type === "image" && !!mensaje.image?.id;
@@ -162,11 +161,17 @@ export async function POST(request: Request) {
         ...(referido ? { referido } : {}),
         ...(prueba && mensaje.waha ? { waha: mensaje.waha } : {}),
       };
-      if (await buzon.recibir(entrante, procesarLote)) {
+      if (await buzon.recibir(entrante, prueba ? async (lote, ejecucion) => {
+        if (!admiteNumeroQr(lote.telefono, leerModoPrueba())) {
+          await buzon.empezarEnvio(ejecucion, lote);
+          return;
+        }
+        await procesarLote(lote, ejecucion);
+      } : procesarLote)) {
         admitidos++;
         log(`Mensaje de ${entrante.nombrePerfil || "cliente"}: ${recortar(entrante.texto)}`);
         // Se empieza a transcribir ya, mientras el buzón espera por si llegan más mensajes.
-        if (entrante.mediaId && proveedorTranscripcion()) void transcribir(entrante.wamid, entrante.mediaId);
+        if (esAudio && entrante.mediaId && proveedorTranscripcion()) void transcribir(entrante.wamid, entrante.mediaId);
       }
     }
   }

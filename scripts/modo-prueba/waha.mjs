@@ -8,7 +8,7 @@
 //     WAHA no tiene que llegar a ningún sitio y no hace falta abrir nada;
 //   - enviar texto, «leído», «escribiendo…» y descargar las notas de voz.
 //
-// Solo pasa al CRM lo que escriben otros desde un número de la lista (lo decide nucleo.mjs). Grupos,
+// El puente decide qué números pueden pasar al CRM según el filtro del panel. Grupos,
 // estados, difusiones y canales nunca. Lo que escribes tú desde el móvil vinculado solo cuenta en tu
 // chat contigo mismo.
 //

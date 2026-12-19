@@ -1,14 +1,14 @@
 import { buzon, type Procesador } from "./buzon";
 import { logError } from "./log";
 import { destinoModoPrueba, leerModoPrueba, modoWhatsApp } from "./modo-prueba";
-import { estaPermitido } from "./modo-prueba-reglas";
+import { admiteNumeroQr } from "./modo-prueba-reglas";
 import { procesarLote } from "./proceso";
 
 const procesarRecuperado: Procesador = async (lote, ejecucion) => {
   const porQr = lote.mensajes[0].wamid.startsWith("wamid.prueba.");
   if (porQr !== (modoWhatsApp() === "prueba")) throw new Error("El turno espera su conexión original de WhatsApp");
   if (porQr) {
-    if (!estaPermitido(lote.telefono, leerModoPrueba()?.permitidos ?? [])) {
+    if (!admiteNumeroQr(lote.telefono, leerModoPrueba())) {
       await buzon.empezarEnvio(ejecucion, lote);
       return;
     }

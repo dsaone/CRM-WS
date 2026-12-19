@@ -1580,7 +1580,8 @@ function PasoPrimerPrueba(p: { estado: EstadoApp; hechos: PasoPuesta[]; aplazar:
           <div className="flex min-w-0 flex-col gap-1">
             <p className="text-[32px] leading-10 font-medium tracking-[-0.01em] break-words text-tinta tabular-nums">{vinculado ?? "Tu WhatsApp"}</p>
             <p className="text-[14px] leading-5 text-secundario">
-              {permitidos.length > 0 ? `Escríbele «Hola» desde ${permitidos.length === 1 ? permitidos[0] : "uno de tus números permitidos"}` : "Escríbele «Hola» desde un número de la lista"}
+              {prueba?.limitarNumeros === false ? "Escríbele «Hola» desde otro WhatsApp" :
+                permitidos.length > 0 ? `Escríbele «Hola» desde ${permitidos.length === 1 ? permitidos[0] : "uno de tus números permitidos"}` : "Escríbele «Hola» desde un número de la lista"}
             </p>
           </div>
           <div className="mt-5 border-t border-linea pt-4" aria-live="polite">

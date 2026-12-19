@@ -3,8 +3,7 @@
 // No sabe si detrás hay un WhatsApp de verdad (WAHA en Docker, waha.mjs) o el de mentira de las
 // pruebas (falso.mjs): los dos tienen la misma forma.
 //
-// Quien no está en la lista de números permitidos no existe: ni se lee, ni se marca como leído, ni
-// llega al CRM, ni se le escribe. El móvil vinculado puede ser una cuenta con otros chats.
+// Si la lista está activa, el puente filtra tanto los mensajes entrantes como los envíos.
 
 import { createServer } from "node:http";
 import {
@@ -63,7 +62,7 @@ const REINTENTO_WEBHOOK_MS = 2_000;
  *   puerto: number,
  *   origenPublico?: string,
  *   urlWebhook: string,
- *   leerConfig: () => { secreto: string, permitidos: string[] } | null,
+ *   leerConfig: () => { secreto: string, permitidos: string[], limitarNumeros?: boolean } | null,
  *   crearConexion: (eventos: Eventos) => Promise<Conexion>,
  *   log: (texto: string) => void,
  *   alParar?: () => void,
@@ -74,6 +73,12 @@ export async function arrancarNucleo(o) {
   const estado = { fase: "conectando", qr: null, numero: null, error: null };
   const secreto = () => o.leerConfig()?.secreto ?? "";
   const permitidos = () => o.leerConfig()?.permitidos ?? [];
+  function admiteNumero(telefono) {
+    const c = o.leerConfig();
+    if (!c) return false;
+    if (c.limitarNumeros === false) return typeof telefono === "string" && /^\d{6,15}$/.test(telefono);
+    return estaPermitido(telefono, c.permitidos);
+  }
   const recepcion = { eventos: 0, sinNumero: 0, fueraDeLista: 0, sinContenido: 0, aceptados: 0, rechazados: 0, sinAlta: 0, ultimo: null };
   function registrar(evento) {
     if (Object.hasOwn(recepcion, evento) && evento !== "ultimo") recepcion[evento]++;
@@ -117,19 +122,19 @@ export async function arrancarNucleo(o) {
     registrar,
     permitidos,
     async alAcuse({ id, status }, telefono) {
-      if (!estaPermitido(telefono, permitidos())) return;
+      if (!admiteNumero(telefono)) return;
       const cuerpo = JSON.stringify({ entry: [{ changes: [{ value: { statuses: [{ id: wamidDe(id), status }] } }] }] });
       // Un acuse puede llegar antes de que se guarde el mensaje enviado. Reintentar
       // el acuse solo actualiza su estado y jamás vuelve a enviar el mensaje.
       for (const espera of [0, 500, 1500, 4000]) {
         if (espera) await new Promise(resolve => setTimeout(resolve, espera));
-        if (!estaPermitido(telefono, permitidos())) return;
+        if (!admiteNumero(telefono)) return;
         const r = await enviarAlWebhook(cuerpo).catch(() => null);
         if (r && r.status < 500 && r.status !== 409) return;
       }
     },
     async alMensaje(m, telefono, nombre) {
-      if (!telefono || !estaPermitido(telefono, permitidos())) {
+      if (!admiteNumero(telefono)) {
         registrar("fueraDeLista");
         return false;
       }
@@ -162,7 +167,7 @@ export async function arrancarNucleo(o) {
       if (id) await conexion.leer(id, accion.escribiendo).catch(() => undefined);
       return [200, { success: true }];
     }
-    if (!estaPermitido(accion.to, permitidos())) {
+    if (!admiteNumero(accion.to)) {
       o.log("Bloqueado un envío a un número que no está en la lista de números permitidos");
       return [403, rechazo(NO_PERMITIDO)];
     }
@@ -206,7 +211,7 @@ export async function arrancarNucleo(o) {
 
       if (req.method === "POST" && ruta === "/graph/recuperar") {
         const d = await leerCuerpo();
-        if (!d || !estaPermitido(d.telefono, permitidos()) || !Array.isArray(d.mensajes)) return json(403, errorGraph(NO_PERMITIDO));
+        if (!d || !admiteNumero(d.telefono) || !Array.isArray(d.mensajes)) return json(403, errorGraph(NO_PERMITIDO));
         if (estado.fase !== "conectado") return json(503, errorGraph("Sin conexión"));
         for (const m of d.mensajes) {
           const telefono = telefonoDeJid(m?.chat);
@@ -219,7 +224,7 @@ export async function arrancarNucleo(o) {
 
       if (req.method === "POST" && ruta === "/graph/imagen") {
         const d = await leerCuerpo(3_350_000);
-        if (!d || !estaPermitido(d.telefono, permitidos())) return json(403, errorGraph(NO_PERMITIDO));
+        if (!d || !admiteNumero(d.telefono)) return json(403, errorGraph(NO_PERMITIDO));
         if (estado.fase !== "conectado") return json(503, errorGraph("Sin conexión"));
         if (!conexion.imagen || !["image/jpeg","image/png","image/webp"].includes(d.mime) ||
             typeof d.caption !== "string" || d.caption.length > 1000) return json(400, {});
@@ -238,7 +243,7 @@ export async function arrancarNucleo(o) {
 
       if (req.method === "POST" && (ruta === "/graph/actividad" || ruta === "/graph/voz")) {
         const d = await leerCuerpo();
-        if (!d || typeof d.telefono !== "string" || !/^\d{6,16}$/.test(d.telefono) || !estaPermitido(d.telefono, permitidos())) return json(403, errorGraph(NO_PERMITIDO));
+        if (!d || typeof d.telefono !== "string" || !/^\d{6,16}$/.test(d.telefono) || !admiteNumero(d.telefono)) return json(403, errorGraph(NO_PERMITIDO));
         if (estado.fase !== "conectado") return json(503, errorGraph("Sin conexión"));
         if (ruta === "/graph/actividad") {
           if (!["abrir","typing","recording","paused"].includes(d.estado) || typeof d.turno !== "string" || d.turno.length > 80) return json(400, {});

@@ -7,7 +7,7 @@ import { qrSvg } from "@/lib/qr";
 import { pedirRefrescoConexiones } from "@/lib/refresco-conexiones";
 import { formatoTelefono } from "@/lib/regional";
 import { ESTILOS } from "./campo-clave";
-import { ESTILOS_TOQUE } from "./configuracion/controles";
+import { ESTILOS_TOQUE, Interruptor } from "./configuracion/controles";
 import { confirmar } from "./confirmaciones";
 import { avisarCambioDeConfiguracion } from "./datos";
 
@@ -69,7 +69,7 @@ async function pedir(cuerpo?: Record<string, unknown>): Promise<Resultado> {
   return { ok: true, estado: datos };
 }
 
-export function accionModoPrueba(accion: "activar" | "preparar" | "permitidos" | "pausa" | "desvincular" | "oficial", extra: Record<string, unknown> = {}): Promise<Resultado> {
+export function accionModoPrueba(accion: "activar" | "preparar" | "permitidos" | "limitar-numeros" | "pausa" | "desvincular" | "oficial", extra: Record<string, unknown> = {}): Promise<Resultado> {
   return pedir({ accion, ...extra }).then((r) => {
     // El resto del panel (la línea de estado, Conexiones, la puesta en marcha) vuelve a mirar.
     if (r.ok) {
@@ -148,7 +148,7 @@ export function calcularPasosQr(e: EstadoConexionQr, arrancando = false): PasosQ
   const enMarcha = conectado || (fase === "preparada" && (e.puente.fase !== "parado" || !!e.waha));
   const waha: EstadoPasoQr =
     docker !== "hecho" ? "pendiente" : enMarcha ? "hecho" : fase === "instalando" || arrancando ? "en-curso" : fase === "error" ? "error" : "ahora";
-  const numeros: EstadoPasoQr = e.permitidos.length > 0 ? "hecho" : docker === "hecho" ? "ahora" : "pendiente";
+  const numeros: EstadoPasoQr = e.limitarNumeros === false || e.permitidos.length > 0 ? "hecho" : docker === "hecho" ? "ahora" : "pendiente";
   const qr: EstadoPasoQr = conectado ? "hecho" : waha !== "hecho" || numeros !== "hecho" ? "pendiente" : e.puente.fase === "error" ? "error" : "ahora";
   return { docker, waha, numeros, qr, conectado: conectado ? "hecho" : "pendiente" };
 }
@@ -449,7 +449,7 @@ export function ConectarPorQr(p: { prefijo: string; alListo: (listo: boolean) =>
     }
   }, [estado, arrancar]);
 
-  const listo = !!estado && estado.puente.fase === "conectado" && estado.permitidos.length > 0;
+  const listo = !!estado && estado.puente.fase === "conectado" && (estado.limitarNumeros === false || estado.permitidos.length > 0);
   useEffect(() => {
     alListo(listo);
   }, [listo, alListo]);
@@ -503,7 +503,7 @@ export function ConectarPorQr(p: { prefijo: string; alListo: (listo: boolean) =>
           resumen={
             pasos.numeros === "hecho" ? (
               <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span className="tabular-nums">{`Solo contesta a ${formateados.join(", ")}`}</span>
+                <span className="tabular-nums">{estado.limitarNumeros === false ? "Atiende chats individuales" : `Solo contesta a ${formateados.join(", ")}`}</span>
                 <button type="button" onClick={() => setEditandoNumeros(true)} className={`${ESTILOS_TOQUE.botonTexto} text-[13px]`}>
                   Cambiar
                 </button>
@@ -526,7 +526,7 @@ export function ConectarPorQr(p: { prefijo: string; alListo: (listo: boolean) =>
               ? "Móvil vinculado"
               : pasos.waha !== "hecho"
                 ? "Cuando WAHA esté en marcha"
-                : "Primero, los números permitidos"
+                : estado.limitarNumeros === false ? "Continúa con el código QR" : "Primero, los números permitidos"
           }
         >
           <CuerpoQr estado={estado} paso={pasos.qr} reintentar={arrancar} />
@@ -588,14 +588,26 @@ export function AvisoWaha(p: { className?: string; compacto?: boolean }): JSX.El
 
 /** «¿A qué números puede contestar tu asistente?»: al menos uno, con el formato del país del negocio. */
 /** `titulo`: false, como etiqueta; "oculto", solo para lectores de pantalla (el paso ya lo dice). */
-export function ListaPermitidos(p: { estado: EstadoConexionQr; prefijo: string; poner: (e: EstadoConexionQr) => void; alGuardar?: () => void; titulo?: boolean | "oculto" }): JSX.Element {
+export function ListaPermitidos(p: { estado: EstadoConexionQr; prefijo: string; poner: (e: EstadoConexionQr) => void; alGuardar?: () => void; titulo?: boolean | "oculto"; mostrarFiltro?: boolean }): JSX.Element {
   const id = useId();
   const inicial = p.estado.permitidos.map((n) => formatoTelefono(n, p.prefijo));
   const [numeros, setNumeros] = useState<string[]>(inicial.length > 0 ? inicial : [""]);
   const [error, setError] = useState<{ texto: string; indice?: number } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [guardado, setGuardado] = useState(false);
+  const [cambiandoFiltro, setCambiandoFiltro] = useState(false);
+  const [avisoFiltro, setAvisoFiltro] = useState("");
+  const limitado = p.estado.limitarNumeros !== false;
   const ejemplo = p.prefijo === "34" ? "612 345 678" : `+${p.prefijo} …`;
+
+  const cambiarFiltro = async (limitar: boolean) => {
+    setCambiandoFiltro(true);
+    setAvisoFiltro("Guardando…");
+    const r = await accionModoPrueba("limitar-numeros", { limitar });
+    if (r.ok) p.poner(r.estado);
+    setAvisoFiltro(r.ok ? "Guardado" : r.error);
+    setCambiandoFiltro(false);
+  };
 
   const guardar = async () => {
     setGuardando(true);
@@ -621,14 +633,24 @@ export function ListaPermitidos(p: { estado: EstadoConexionQr; prefijo: string; 
       aria-labelledby={`${id}-titulo`}
       onSubmit={(evento) => {
         evento.preventDefault();
-        if (!guardando) void guardar();
+        if (!guardando && !cambiandoFiltro) void guardar();
       }}
     >
       <div className="flex flex-col gap-1">
         <h3 id={`${id}-titulo`} className={p.titulo === "oculto" ? "sr-only" : p.titulo === false ? ESTILOS.etiqueta : "text-[16px] leading-6 font-medium text-tinta"}>
           ¿A qué números puede contestar tu asistente?
         </h3>
-        <p className={ESTILOS.ayuda}>Solo a estos mientras pruebas. Los demás chats del móvil vinculado no se leen, no se guardan y no se contestan.</p>
+        {p.mostrarFiltro && (
+          <div className="flex items-center justify-between gap-4">
+            <span id={`${id}-filtro`} className="text-sm font-medium text-tinta">Limitar a números de prueba</span>
+            <Interruptor marcado={limitado} cambiar={v => void cambiarFiltro(v)} idEtiqueta={`${id}-filtro`} describe={`${id}-alcance`}
+              desactivado={guardando || cambiandoFiltro} />
+          </div>
+        )}
+        <p id={`${id}-alcance`} className={ESTILOS.ayuda}>{limitado
+          ? "El asistente solo atiende a los números de esta lista."
+          : "Se atienden mensajes nuevos de chats individuales. La lista se conserva para cuando vuelvas a activar el filtro."}</p>
+        {avisoFiltro && <p role="status" className={ESTILOS.ayuda}>{avisoFiltro}</p>}
       </div>
       <ul className="flex flex-col gap-2">
         {numeros.map((valor, i) => (
@@ -683,7 +705,7 @@ export function ListaPermitidos(p: { estado: EstadoConexionQr; prefijo: string; 
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={guardando} className={ESTILOS_TOQUE.boton}>
+        <button type="submit" disabled={guardando || cambiandoFiltro} className={ESTILOS_TOQUE.boton}>
           {guardando ? "Guardando…" : "Guardar"}
         </button>
         {guardado && (
@@ -824,7 +846,7 @@ export function AjustesWaha(p: { prefijo: string; abrirPasos: () => void; alOfic
         </button>
       </div>
       <div className="border-t border-linea pt-4">
-        <ListaPermitidos estado={estado} prefijo={p.prefijo} poner={poner} titulo={false} />
+        <ListaPermitidos estado={estado} prefijo={p.prefijo} poner={poner} titulo={false} mostrarFiltro />
       </div>
     </section>
   );

@@ -4,7 +4,7 @@ import { buzon } from "@/lib/buzon";
 import { ventana24h } from "@/lib/hilo";
 import { logError } from "@/lib/log";
 import { leerModoPrueba, modoWhatsApp } from "@/lib/modo-prueba";
-import { estaPermitido } from "@/lib/modo-prueba-reglas";
+import { admiteNumeroQr } from "@/lib/modo-prueba-reglas";
 import { esEjemplo } from "@/lib/negocio";
 import { enviarTexto, ErrorWhatsApp } from "@/lib/whatsapp";
 
@@ -34,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
   const porQr = modoWhatsApp() === "prueba";
   const originalQr = /^(?:wamid\.prueba\.|rechazo-waha-)/.test(mensajeId);
   if (porQr !== originalQr) return error(409, "La conexión de WhatsApp cambió desde el envío original");
-  if (porQr && !estaPermitido(lead.telefono, leerModoPrueba()?.permitidos ?? [])) return error(409, "Este número no está en la lista de permitidos");
+  if (porQr && !admiteNumeroQr(lead.telefono, leerModoPrueba())) return error(409, "Este número queda fuera del alcance configurado para WhatsApp");
 
   const anterior = await reservarReintento(leadId, mensajeId);
   if (!anterior) return error(409, "El mensaje ya se atendió, tiene un envío por verificar o la conversación avanzó. Revisa el chat");

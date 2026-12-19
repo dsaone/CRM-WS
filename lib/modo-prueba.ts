@@ -42,6 +42,7 @@ export interface ConfigModoPrueba {
   /** La clave de la API de WAHA (WAHA_API_KEY de su contenedor). Sin ella WAHA no contesta. */
   claveWaha: string;
   permitidos: string[];
+  limitarNumeros?: boolean;
   pausaSegundos?: number;
   aceptadoEn: number;
 }
@@ -113,7 +114,7 @@ function valida(datos: unknown): ConfigModoPrueba | null {
   // Un archivo de antes de WAHA no tiene clave: la pone asegurarClaveWaha() al preparar.
   const claveWaha = typeof d.claveWaha === "string" && /^[A-Za-z0-9_-]{32,}$/.test(d.claveWaha) ? d.claveWaha : "";
   const pausa = typeof d.pausaSegundos === "number" && [2,4,6,8].includes(d.pausaSegundos) ? {pausaSegundos:d.pausaSegundos} : {};
-  return { ...pausa, version: 1, modo: "prueba", secreto: d.secreto, claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : claveWaha, permitidos, aceptadoEn: typeof d.aceptadoEn === "number" ? d.aceptadoEn : 0 };
+  return { ...pausa, version: 1, modo: "prueba", secreto: d.secreto, claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : claveWaha, permitidos, limitarNumeros: d.limitarNumeros !== false, aceptadoEn: typeof d.aceptadoEn === "number" ? d.aceptadoEn : 0 };
 }
 
 /** La configuración del modo prueba, o null si no está elegido. Nunca lanza. */
@@ -167,6 +168,7 @@ export function activarModoPrueba(ahora = Date.now()): ConfigModoPrueba {
     secreto: antes?.secreto ?? nuevaClave(),
     claveWaha: wahaGestionada() ? process.env.WAHA_API_KEY! : antes?.claveWaha || nuevaClave(),
     permitidos: antes?.permitidos ?? [],
+    limitarNumeros: antes?.limitarNumeros !== false,
     ...(antes?.pausaSegundos ? {pausaSegundos:antes.pausaSegundos} : {}),
     aceptadoEn: ahora,
   });
@@ -189,6 +191,12 @@ export function guardarPermitidos(numeros: string[]): ConfigModoPrueba {
   const actual = leerModoPrueba();
   if (!actual) throw new Error("WhatsApp por QR (WAHA) no está elegido");
   return escribir({ ...actual, permitidos: [...numeros] });
+}
+
+export function guardarLimiteNumeros(limitarNumeros: boolean): void {
+  const actual = leerModoPrueba();
+  if (!actual) throw new Error("WhatsApp por QR (WAHA) no está elegido");
+  escribir({ ...actual, limitarNumeros });
 }
 
 /** Vuelve a la vía oficial: borra el interruptor, las claves, la lista y lo que guardaba WAHA (con su contenedor ya quitado). */

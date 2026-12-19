@@ -37,6 +37,7 @@ import {
   borrarModoPrueba,
   carpetaWaha,
   destinoModoPrueba,
+  guardarLimiteNumeros,
   guardarPermitidos,
   leerModoPrueba,
   modoWhatsApp,
@@ -55,7 +56,7 @@ import {
   quitarWaha,
   type Docker,
 } from "./modo-prueba-puente";
-import { MAXIMO_PERMITIDOS, NO_DISPONIBLE_EN_PRUEBA, enmascararVinculado, estaPermitido, revisarPermitidos } from "./modo-prueba-reglas";
+import { MAXIMO_PERMITIDOS, NO_DISPONIBLE_EN_PRUEBA, admiteNumeroQr, enmascararVinculado, estaPermitido, revisarPermitidos } from "./modo-prueba-reglas";
 import { enviarPlantilla, enviarTexto, marcarLeido } from "./whatsapp";
 
 const RAIZ = path.resolve(__dirname, "..");
@@ -252,6 +253,22 @@ describe("lista de números permitidos", () => {
 // ─── El interruptor y el desvío de lib/whatsapp.ts ───────────────────────────────────────────────
 
 describe("el interruptor oficial / prueba", () => {
+  it("abre los chats individuales solo al apagar el filtro y conserva la lista", () => {
+    activarModoPrueba();
+    const listado = "34612345678";
+    const nuevo = "34612345679";
+    guardarPermitidos([listado]);
+    expect(admiteNumeroQr(listado, leerModoPrueba())).toBe(true);
+    expect(admiteNumeroQr(nuevo, leerModoPrueba())).toBe(false);
+    guardarLimiteNumeros(false);
+    expect(admiteNumeroQr(nuevo, leerModoPrueba())).toBe(true);
+    expect(admiteNumeroQr("123@g.us", leerModoPrueba())).toBe(false);
+    expect(activarModoPrueba()).toMatchObject({ limitarNumeros: false, permitidos: [listado] });
+    guardarLimiteNumeros(true);
+    expect(admiteNumeroQr(nuevo, leerModoPrueba())).toBe(false);
+    expect(admiteNumeroQr(listado, leerModoPrueba())).toBe(true);
+  });
+
   it("sin elegir, oficial; elegido, prueba con un secreto propio; en modo servidor, siempre oficial", () => {
     expect(modoWhatsApp()).toBe("oficial");
     expect(destinoModoPrueba()).toBeNull();

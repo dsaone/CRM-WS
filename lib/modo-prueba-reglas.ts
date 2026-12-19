@@ -32,6 +32,7 @@ export interface EstadoModoPrueba {
   waha: { version: string; motor: string; panel: string } | null;
   puente: { fase: "parado" | "conectando" | "qr" | "conectado" | "error"; qr: string | null; numero: string | null /* enmascarado */; error: string | null };
   permitidos: string[];
+  limitarNumeros?: boolean;
   /** Si el móvil de los avisos está en la lista: solo entonces le llegan en modo prueba. null = sin móvil de avisos. */
   avisoPermitido: boolean | null;
 }
@@ -59,6 +60,12 @@ export function revisarPermitidos(entrada: unknown, prefijo: string): { numeros:
 export function estaPermitido(telefono: string, permitidos: readonly string[]): boolean {
   const t = unificarTelefono(String(telefono ?? "").replace(/\D/g, ""));
   return t.length > 0 && permitidos.some((p) => unificarTelefono(p.replace(/\D/g, "")) === t);
+}
+
+export function admiteNumeroQr(telefono: string, config: { permitidos: readonly string[]; limitarNumeros?: boolean } | null): boolean {
+  if (!config) return false;
+  if (config.limitarNumeros === false) return /^\d{6,15}$/.test(telefono);
+  return estaPermitido(telefono, config.permitidos);
 }
 
 /** «+34 6•• ••• ••8»: el móvil vinculado se enseña con la primera y la última cifra. */

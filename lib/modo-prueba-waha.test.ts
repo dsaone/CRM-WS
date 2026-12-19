@@ -32,6 +32,7 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
   let webhook: Server;
   let recibidos: { cuerpo: string; firma: string | undefined }[];
   let permitidos: string[];
+  let limitarNumeros: boolean;
   let registro: string[];
   let responderWebhook: (cuerpo: string) => number;
   let puente: Awaited<ReturnType<typeof arrancarNucleo>>;
@@ -41,6 +42,7 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     registro = [];
     responderWebhook = () => 200;
     permitidos = [CLIENTE];
+    limitarNumeros = true;
     waha = await arrancarWahaFalso({ clave: CLAVE });
     webhook = createServer((req, res) => {
       let cuerpo = "";
@@ -56,7 +58,7 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
       puerto: 0,
       origenPublico: "https://crm.example",
       urlWebhook: `http://127.0.0.1:${(webhook.address() as { port: number }).port}/webhook`,
-      leerConfig: () => ({ secreto: SECRETO, permitidos }),
+      leerConfig: () => ({ secreto: SECRETO, permitidos, limitarNumeros }),
       crearConexion: (eventos) =>
         crearConexionWaha(eventos, { url: waha.url, clave: () => CLAVE, log: (t) => registro.push(t), reintentos: { waha: 50, ws: [50], fallo: [50], qr: 50, abrirWs: 300 } }),
       log: (t) => registro.push(t),
@@ -220,6 +222,30 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     entrante(CLIENTE, "Ya no estoy en la lista");
     await new Promise((r) => setTimeout(r, 100));
     expect(recibidos).toHaveLength(1);
+  });
+
+  it("aplica el interruptor en caliente a recepción, recuperación y envío de chats individuales", async () => {
+    await vincular();
+    const telefono = "34699999999";
+    const mensaje = { type: "text", to: telefono, text: { body: "Respuesta" } };
+    const enviar = () => pedir("/graph/modo-prueba/messages", mensaje);
+    expect((await enviar()).status).toBe(403);
+
+    limitarNumeros = false;
+    entrante("120363000000000@g.us", "Grupo excluido");
+    entrante("status@broadcast", "Estado excluido");
+    const m = entrante(telefono, "Contacto nuevo");
+    await esperarA(() => recibidos.length === 1);
+    expect(JSON.parse(recibidos[0].cuerpo).entry[0].changes[0].value.messages[0].from).toBe(telefono);
+    expect((await pedir("/graph/recuperar", { telefono, mensajes: [{ id: m.payload.id, chat: m.payload.from, cuenta: MOVIL }] })).status).toBe(200);
+    expect((await enviar()).status).toBe(200);
+
+    limitarNumeros = true;
+    entrante(telefono, "Contacto vuelve a estar fuera");
+    expect((await enviar()).status).toBe(403);
+    await new Promise(r => setTimeout(r, 100));
+    expect(recibidos).toHaveLength(1);
+    expect(llamadasA("/api/sendText")).toHaveLength(1);
   });
 
   it("tu chat contigo mismo sí cuenta (para probar), pero nunca lo que manda el CRM", async () => {

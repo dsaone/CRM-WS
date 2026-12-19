@@ -282,7 +282,8 @@ async function calcularPuesta(): Promise<Puesta> {
   // Lo del puente se pregunta detrás, sin esperar, como lo de Meta.
   if (modoWhatsApp() === "prueba") {
     void consultarPuente().catch(() => undefined);
-    const vinculado = ultimoEstadoPuente().fase === "conectado" && (leerModoPrueba()?.permitidos.length ?? 0) > 0;
+    const prueba = leerModoPrueba();
+    const vinculado = ultimoEstadoPuente().fase === "conectado" && !!prueba && (prueba.limitarNumeros === false || prueba.permitidos.length > 0);
     return { negocio: p.negocio, claude, whatsapp: vinculado, mensajes: true, primerMensaje: p.primerMensaje };
   }
 
@@ -367,7 +368,8 @@ async function filaWhatsAppPrueba(config: ConfiguracionResuelta): Promise<Fila> 
   if (puente.fase !== "conectado" || !puente.numero) {
     return fila("whatsapp", nombre, "error", "Por QR · WAHA · sin vincular: escanea el QR", arreglarPaso("whatsapp"));
   }
-  if ((leerModoPrueba()?.permitidos.length ?? 0) === 0) {
+  const prueba = leerModoPrueba();
+  if (!prueba || (prueba.limitarNumeros !== false && prueba.permitidos.length === 0)) {
     return fila("whatsapp", nombre, "error", "Por QR · WAHA · falta la lista de números permitidos", arreglarPaso("whatsapp"));
   }
   return fila("whatsapp", nombre, "atencion", `Por QR · WAHA · ${enmascararVinculado(puente.numero, config.regional.prefijo)} · no oficial`);
@@ -378,7 +380,9 @@ async function filaMensajesPrueba(): Promise<Fila> {
   if (ultimoEstadoPuente().fase !== "conectado") return fila("mensajes", nombre, "atencion", "Primero vincula el móvil de pruebas", arreglarPaso("whatsapp"));
   const avisos = ultimosWebhooks();
   if (avisos.valido !== null) return fila("mensajes", nombre, "ok", `Llegan del móvil de pruebas · último ${hace(avisos.valido)}`);
-  return fila("mensajes", nombre, "ok", "Llegan del móvil de pruebas, solo de los números permitidos");
+  return fila("mensajes", nombre, "ok", leerModoPrueba()?.limitarNumeros === false
+    ? "Recibe mensajes de todos los chats individuales del número vinculado"
+    : "Llegan del móvil de pruebas, solo de los números permitidos");
 }
 
 async function filaWhatsApp(config: ConfiguracionResuelta, refrescar: boolean): Promise<Fila> {

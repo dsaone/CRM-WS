@@ -37,6 +37,7 @@ function leerConfig() {
       secreto: datos.secreto,
       claveWaha: typeof datos.claveWaha === "string" ? datos.claveWaha : "",
       permitidos: Array.isArray(datos.permitidos) ? datos.permitidos.filter((p) => typeof p === "string") : [],
+      limitarNumeros: datos.limitarNumeros !== false,
     };
   } catch {
     return null;
