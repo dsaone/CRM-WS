@@ -16,7 +16,9 @@ export async function POST(request: Request) {
     const problema = datos.error.issues[0];
     const campo = problema?.path[1];
     const fila = problema?.path[2];
-    const error = campo === "cuentas" && typeof fila === "number"
+    const error = problema?.path.includes("imagen")
+      ? "No se pudo guardar la imagen del medio de pago. Vuelve a elegir una imagen cuadrada."
+      : campo === "cuentas" && typeof fila === "number"
       ? `Revisa el banco, el titular y el número de la cuenta ${fila + 1}.`
       : problema?.code === "custom" ? problema.message
         : campo === "paypal" ? "Revisa el correo y el enlace PayPal.Me."

@@ -14,6 +14,17 @@ const pagos: AjustesPagos = {
 };
 
 describe("medios de pago", () => {
+  it("adjunta únicamente imágenes de los datos de pago que comparte", () => {
+    const imagen = "data:image/jpeg;base64,/9j/AAAA";
+    const elegidas: string[] = [];
+    const conImagen = { ...pagos, cuentas: pagos.cuentas.map(c => ({ ...c, imagen })) };
+    const adjuntar = (nombre: string) => elegidas.push(nombre);
+    responderPagos(conImagen, { metodo: "opciones" }, adjuntar);
+    expect(elegidas).toEqual([]);
+    responderPagos(conImagen, { metodo: "banco", moneda: "DOP", preferida: true }, adjuntar);
+    expect(elegidas).toEqual(["Banco Palma · DOP · termina en 0002"]);
+    expect(esquemaPagos.safeParse(conImagen).success).toBe(true);
+  });
   it("acepta listas de cero a diez y una preferida activa por moneda", () => {
     expect(esquemaPagos.safeParse(PAGOS_VACIOS).success).toBe(true);
     expect(esquemaPagos.safeParse(pagos).success).toBe(true);

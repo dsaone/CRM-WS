@@ -10,7 +10,7 @@ import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
 import { guardarMutaciones, idFichaPorTelefono, leerAjustesPagos, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
-import { responderPagos } from "./pagos";
+import { CABECERA_PAGO, responderPagos } from "./pagos";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -347,6 +347,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       let texto: string;
       let salida: SalidaAgente | undefined;
       let fallo: ErrorExplicado | undefined;
+      const imagenesPago: { titulo: string; datos: string }[] = [];
 
       const nombreEnAudio = !declaracion && entrantes.filter(e => e.audio && e.entendido)
         .map(e => nombreDePresentacion(e.mensaje.texto)).findLast(Boolean);
@@ -390,7 +391,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
       if (salida?.consultaPago) {
         const { pagos } = await leerAjustesPagos();
-        texto = responderPagos(pagos, salida.consultaPago);
+        texto = responderPagos(pagos, salida.consultaPago, (titulo, imagen) => {
+          imagenesPago.push({ titulo, datos: imagen.slice("data:image/jpeg;base64,".length) });
+        });
       }
 
       if (porQr && salida && !salida.persona && !salida.mutaciones.some(m => m.t === "estado" && m.estado === "spam") &&
@@ -425,12 +428,30 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       ]);
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
 
+      if (porQr && !senal.aborted) {
+        for (const imagen of imagenesPago) {
+          if (senal.aborted) break;
+          const foto = { mime: "image/jpeg", datos: imagen.datos };
+          const caption = `${CABECERA_PAGO} · ${imagen.titulo}`;
+          try {
+            const id = await enviarImagen(lote.telefono, foto, caption);
+            await guardarMutaciones([{ t: "mensaje", leadId, mensaje: {
+              id, de: "agente", texto: caption, ts: Date.now(), entrega: "enviado",
+            } }]);
+            await guardarArchivoChat(leadId, id, foto);
+          } catch {
+            await guardarMutaciones([{ t: "actividad", leadId, id: "fallo-imagen-pago-" + crypto.randomUUID(),
+              texto: "La imagen del medio de pago no se pudo completar. Los datos de pago se enviaron por escrito.", ts: Date.now() }]);
+          }
+        }
+      }
+
       if (salida?.mostrarArticulos?.length && !senal.aborted) {
         await enviarProductos(lote.telefono, leadId, salida.mostrarArticulos, porQr);
       }
 
       const ms = ts - ultimo.ts;
-      log(`Respuesta a ${lead.nombre} (${(ms / 1000).toFixed(1)} s): ${recortar(texto)}`);
+      log(`Respuesta a ${lead.nombre} (${(ms / 1000).toFixed(1)} s): ${salida?.consultaPago ? "Consulta sobre medios de pago" : recortar(texto)}`);
       for (const evento of salida?.eventos ?? []) {
         if (evento.startsWith("⚠")) logAviso(evento);
         else log(evento);

@@ -1,8 +1,8 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { etiquetasBinance, MAX_CUENTAS, monedasBanco, type AjustesPagos, type CuentaBancaria } from "@/lib/pagos";
+import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { etiquetasBinance, MAX_CUENTAS, MAX_IMAGEN_PAGO, monedasBanco, type AjustesPagos, type CuentaBancaria } from "@/lib/pagos";
 import { Bloque, BOTON, BOTON_PRINCIPAL, ENTRADA, SELECT } from "./controles";
 
 const RUTA = "/api/pagos";
@@ -12,6 +12,48 @@ type Vista = { pagos: AjustesPagos; revision: number };
 
 function Campo({ titulo, children }: { titulo: string; children: ReactNode }) {
   return <label className="grid min-w-0 gap-1.5 text-sm font-medium">{titulo}{children}</label>;
+}
+
+function ImagenDePago({ imagen, cambiar }: { imagen?: string; cambiar: (imagen?: string) => void }) {
+  const [error, setError] = useState("");
+  const cargar = async (e: ChangeEvent<HTMLInputElement>) => {
+    const archivo = e.target.files?.[0];
+    e.target.value = "";
+    if (!archivo) return;
+    setError("");
+    try {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(archivo.type) || archivo.size > 8_000_000) {
+        throw new Error("Elige un JPG, PNG o WebP de hasta 8 MB.");
+      }
+      const mapa = await createImageBitmap(archivo);
+      try {
+        if (mapa.width !== mapa.height) throw new Error("La imagen debe ser cuadrada (1:1).");
+        const lienzo = document.createElement("canvas");
+        lienzo.width = lienzo.height = Math.min(640, mapa.width);
+        const contexto = lienzo.getContext("2d");
+        if (!contexto) throw new Error("No se pudo preparar la imagen.");
+        contexto.fillStyle = "#fff";
+        contexto.fillRect(0, 0, lienzo.width, lienzo.height);
+        contexto.drawImage(mapa, 0, 0, lienzo.width, lienzo.height);
+        const alta = lienzo.toDataURL("image/jpeg", 0.88);
+        const resultado = alta.length <= MAX_IMAGEN_PAGO ? alta : lienzo.toDataURL("image/jpeg", 0.68);
+        if (resultado.length > MAX_IMAGEN_PAGO) throw new Error("La imagen es demasiado pesada. Prueba con una de menor resolución.");
+        cambiar(resultado);
+      } finally {
+        mapa.close();
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo leer la imagen.");
+    }
+  };
+  return <div className="grid content-start gap-2 border-t border-linea pt-3">
+    {imagen && <img src={imagen} alt="Vista previa de la imagen de pago" className="aspect-square w-24 rounded-lg border border-linea object-contain" />}
+    <Campo titulo="Imagen cuadrada para WhatsApp">
+      <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => void cargar(e)} className="w-full text-sm" />
+    </Campo>
+    {imagen && <button type="button" className={`${BOTON} justify-self-start`} onClick={() => cambiar(undefined)}>Quitar imagen</button>}
+    {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
+  </div>;
 }
 
 export function AjustesDePago() {
@@ -122,6 +164,7 @@ export function AjustesDePago() {
                 <label className="flex items-center gap-2"><input type="checkbox" checked={c.activa} onChange={e => editarCuenta(c.id, { activa: e.target.checked })} /> Compartir por WhatsApp</label>
                 <label className="flex items-center gap-2"><input type="checkbox" disabled={!c.activa} checked={c.preferida} onChange={e => editarCuenta(c.id, { preferida: e.target.checked })} /> Preferida en {c.moneda}</label>
               </div>
+              <ImagenDePago imagen={c.imagen} cambiar={imagen => editarCuenta(c.id, { imagen })} />
             </div>)}
           </section>
           <div className={COLUMNAS}>
@@ -133,6 +176,7 @@ export function AjustesDePago() {
                 onChange={e => editar(p => ({ ...p, paypal: { ...p.paypal, correo: e.target.value } }))} /></Campo>
               <Campo titulo="Enlace PayPal.Me"><input className={ENTRADA} type="url" placeholder="https://paypal.me/usuario" value={pagos.paypal.enlace} maxLength={250}
                 onChange={e => editar(p => ({ ...p, paypal: { ...p.paypal, enlace: e.target.value } }))} /></Campo>
+              <ImagenDePago imagen={pagos.paypal.imagen} cambiar={imagen => editar(p => ({ ...p, paypal: { ...p.paypal, imagen } }))} />
             </section>
             <section className={PANEL_INTERNO}>
               <h3 className="font-medium">Binance Pay</h3>
@@ -146,6 +190,7 @@ export function AjustesDePago() {
                 type={pagos.binance.tipo === "correo" ? "email" : pagos.binance.tipo === "telefono" ? "tel" : "text"}
                 placeholder={pagos.binance.tipo === "telefono" ? "+18095550100" : undefined}
                 onChange={e => editar(p => ({ ...p, binance: { ...p.binance, identificador: e.target.value } }))} /></Campo>
+              <ImagenDePago imagen={pagos.binance.imagen} cambiar={imagen => editar(p => ({ ...p, binance: { ...p.binance, imagen } }))} />
             </section>
           </div>
           <div className="flex flex-wrap items-center gap-3">

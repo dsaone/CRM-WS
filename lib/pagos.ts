@@ -6,6 +6,8 @@ export const monedasBanco = ["DOP", "USD", "EUR"] as const;
 export const tiposCuenta = ["ahorro", "corriente"] as const;
 export const tiposBinance = ["id", "correo", "telefono"] as const;
 export const etiquetasBinance = { id: "Binance ID", correo: "Correo de Binance", telefono: "Teléfono de Binance" };
+export const MAX_IMAGEN_PAGO = 240_000;
+const imagen = z.string().max(MAX_IMAGEN_PAGO).regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/).optional();
 
 const moneda = z.enum(monedasBanco);
 const linea = z.string().trim().min(1).max(100).regex(/^[^\p{C}\p{Zl}\p{Zp}*_`~]+$/u);
@@ -21,14 +23,14 @@ const enlacePaypal = z.url({ protocol: /^https$/ }).max(250).refine(texto => {
 
 const cuenta = z.object({
   id: z.uuid(), banco: linea, numero: z.string().trim().regex(/^[0-9][0-9 -]{2,38}[0-9]$/),
-  titular: linea, tipo: z.enum(tiposCuenta), moneda, activa: z.boolean(), preferida: z.boolean(),
+  titular: linea, tipo: z.enum(tiposCuenta), moneda, activa: z.boolean(), preferida: z.boolean(), imagen,
 });
 const paypal = z.object({
   activa: z.boolean(), correo: z.union([z.literal(""), correo]),
-  enlace: z.union([z.literal(""), enlacePaypal]),
+  enlace: z.union([z.literal(""), enlacePaypal]), imagen,
 }).refine(p => !p.activa || p.correo || p.enlace, "Indica el correo o el enlace de PayPal antes de activarlo.");
 const binance = z.object({
-  activa: z.boolean(), tipo: z.enum(tiposBinance), identificador: z.string().trim().max(200),
+  activa: z.boolean(), tipo: z.enum(tiposBinance), identificador: z.string().trim().max(200), imagen,
 }).refine(b => b.identificador
   ? b.tipo === "correo" ? correo.safeParse(b.identificador).success
     : b.tipo === "id" ? /^\d{4,20}$/.test(b.identificador)
@@ -79,16 +81,18 @@ const sinMetodo = "Por ahora no tengo ese medio de pago disponible.";
 const ordenar = (a: CuentaBancaria, b: CuentaBancaria) => a.moneda.localeCompare(b.moneda) || Number(b.preferida) - Number(a.preferida) || a.banco.localeCompare(b.banco, "es");
 const claveBanco = (texto: string) => normalizar(texto).replace(/^banco\s+/, "").replace(/[^\p{L}\d]+/gu, " ").trim();
 
-export function responderPagos(pagos: AjustesPagos, consulta: ConsultaPago): string {
+export function responderPagos(pagos: AjustesPagos, consulta: ConsultaPago, adjuntar?: (nombre: string, imagen: string) => void): string {
   const cuentas = pagos.cuentas.filter(c => c.activa && (!consulta.moneda || c.moneda === consulta.moneda) &&
     (!consulta.tipo || c.tipo === consulta.tipo)).sort(ordenar);
   const ficha = (nombre: string, datos: string[]) => [`${CABECERA_PAGO} por ${nombre}`, ...datos].join("\n");
   if (consulta.metodo === "paypal") {
     const { activa, correo, enlace } = pagos.paypal;
+    if (activa && pagos.paypal.imagen) adjuntar?.("PayPal", pagos.paypal.imagen);
     return activa ? ficha("PayPal", [correo && `Correo: ${correo}`, enlace && `Enlace: ${enlace}`].filter(Boolean)) : sinMetodo;
   }
   if (consulta.metodo === "binance") {
     const { activa, tipo, identificador } = pagos.binance;
+    if (activa && pagos.binance.imagen) adjuntar?.("Binance Pay", pagos.binance.imagen);
     return activa ? ficha("Binance Pay", [`${etiquetasBinance[tipo]}: ${identificador}`]) : sinMetodo;
   }
   if (consulta.metodo === "opciones") {
@@ -105,8 +109,10 @@ export function responderPagos(pagos: AjustesPagos, consulta: ConsultaPago): str
     ? elegibles.find(c => c.preferida) : undefined;
   const publicar = consulta.todas ? elegibles : preferida ? [preferida]
     : elegibles.length === 1 || (consulta.tipo && elegibles.every(c => c.banco === elegibles[0].banco && c.moneda === elegibles[0].moneda)) ? elegibles : [];
-  if (publicar.length) return ficha("transferencia bancaria", publicar.map(c =>
-    [c.banco, `Cuenta: ${c.numero}`, `Titular: ${c.titular}`, `Tipo: ${c.tipo === "ahorro" ? "Ahorros" : "Corriente"}`, `Moneda: ${monedaVisible[c.moneda]}`].join("\n")));
+  if (publicar.length) return ficha("transferencia bancaria", publicar.map(c => {
+    if (c.imagen) adjuntar?.(`${c.banco} · ${c.moneda} · termina en ${c.numero.replace(/\D/g, "").slice(-4)}`, c.imagen);
+    return [c.banco, `Cuenta: ${c.numero}`, `Titular: ${c.titular}`, `Tipo: ${c.tipo === "ahorro" ? "Ahorros" : "Corriente"}`, `Moneda: ${monedaVisible[c.moneda]}`].join("\n");
+  }));
   const bancos = [...new Set(elegibles.map(c => c.banco))];
   const monedas = [...new Set(elegibles.map(c => monedaVisible[c.moneda]))];
   if (bancos.length === 1 && monedas.length === 1) {
