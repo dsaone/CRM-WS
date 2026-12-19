@@ -404,9 +404,29 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
       // Punto sin retorno: a partir de aquí, lo que entre será un lote nuevo.
       if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
+      let responderA: string | undefined;
+      if (porQr && !senal.aborted) {
+        for (const imagen of imagenesPago) {
+          if (senal.aborted) break;
+          const foto = { mime: "image/jpeg", datos: imagen.datos };
+          const caption = `${CABECERA_PAGO} · ${imagen.titulo}`;
+          try {
+            const id = await enviarImagen(lote.telefono, foto, caption);
+            if (imagenesPago.length === 1) responderA = id;
+            await guardarMutaciones([{ t: "mensaje", leadId, mensaje: {
+              id, de: "agente", texto: caption, ts: Date.now(), entrega: "enviado",
+            } }]);
+            await guardarArchivoChat(leadId, id, foto);
+          } catch {
+            await guardarMutaciones([{ t: "actividad", leadId, id: "fallo-imagen-pago-" + crypto.randomUUID(),
+              texto: "No se pudo completar la imagen del medio de pago.", ts: Date.now() }]);
+          }
+        }
+      }
+
       let wamid: string;
       try {
-        wamid = await enviarTexto(lote.telefono, texto);
+        wamid = responderA ? await enviarTexto(lote.telefono, texto, responderA) : await enviarTexto(lote.telefono, texto);
       } catch (error) {
         const e = error instanceof ErrorWhatsApp ? error.explicado : explicar("desconocido");
         const ts = Date.now();
@@ -427,24 +447,6 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
-
-      if (porQr && !senal.aborted) {
-        for (const imagen of imagenesPago) {
-          if (senal.aborted) break;
-          const foto = { mime: "image/jpeg", datos: imagen.datos };
-          const caption = `${CABECERA_PAGO} · ${imagen.titulo}`;
-          try {
-            const id = await enviarImagen(lote.telefono, foto, caption);
-            await guardarMutaciones([{ t: "mensaje", leadId, mensaje: {
-              id, de: "agente", texto: caption, ts: Date.now(), entrega: "enviado",
-            } }]);
-            await guardarArchivoChat(leadId, id, foto);
-          } catch {
-            await guardarMutaciones([{ t: "actividad", leadId, id: "fallo-imagen-pago-" + crypto.randomUUID(),
-              texto: "La imagen del medio de pago no se pudo completar. Los datos de pago se enviaron por escrito.", ts: Date.now() }]);
-          }
-        }
-      }
 
       if (salida?.mostrarArticulos?.length && !senal.aborted) {
         await enviarProductos(lote.telefono, leadId, salida.mostrarArticulos, porQr);

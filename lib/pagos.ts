@@ -84,16 +84,16 @@ const claveBanco = (texto: string) => normalizar(texto).replace(/^banco\s+/, "")
 export function responderPagos(pagos: AjustesPagos, consulta: ConsultaPago, adjuntar?: (nombre: string, imagen: string) => void): string {
   const cuentas = pagos.cuentas.filter(c => c.activa && (!consulta.moneda || c.moneda === consulta.moneda) &&
     (!consulta.tipo || c.tipo === consulta.tipo)).sort(ordenar);
-  const ficha = (nombre: string, datos: string[]) => [`${CABECERA_PAGO} por ${nombre}`, ...datos].join("\n");
+  const ficha = (introduccion: string, datos: string[]) => [`${CABECERA_PAGO}\n${introduccion}`, ...datos].join("\n");
   if (consulta.metodo === "paypal") {
     const { activa, correo, enlace } = pagos.paypal;
     if (activa && pagos.paypal.imagen) adjuntar?.("PayPal", pagos.paypal.imagen);
-    return activa ? ficha("PayPal", [correo && `Correo: ${correo}`, enlace && `Enlace: ${enlace}`].filter(Boolean)) : sinMetodo;
+    return activa ? ficha(correo ? "Puedes enviar el importe acordado a nuestra cuenta de PayPal." : "Puedes enviar el importe acordado mediante nuestro enlace de PayPal.", [correo && `Correo: ${correo}`, enlace && `Enlace: ${enlace}`].filter(Boolean)) : sinMetodo;
   }
   if (consulta.metodo === "binance") {
     const { activa, tipo, identificador } = pagos.binance;
     if (activa && pagos.binance.imagen) adjuntar?.("Binance Pay", pagos.binance.imagen);
-    return activa ? ficha("Binance Pay", [`${etiquetasBinance[tipo]}: ${identificador}`]) : sinMetodo;
+    return activa ? ficha("Puedes enviar el importe acordado a nuestra cuenta de Binance Pay.", [`${etiquetasBinance[tipo]}: ${identificador}`]) : sinMetodo;
   }
   if (consulta.metodo === "opciones") {
     const opciones = [cuentas.length && `transferencia bancaria (${[...new Set(cuentas.map(c => c.banco))].join(", ")})`,
@@ -109,7 +109,9 @@ export function responderPagos(pagos: AjustesPagos, consulta: ConsultaPago, adju
     ? elegibles.find(c => c.preferida) : undefined;
   const publicar = consulta.todas ? elegibles : preferida ? [preferida]
     : elegibles.length === 1 || (consulta.tipo && elegibles.every(c => c.banco === elegibles[0].banco && c.moneda === elegibles[0].moneda)) ? elegibles : [];
-  if (publicar.length) return ficha("transferencia bancaria", publicar.map(c => {
+  if (publicar.length) return ficha(publicar.length === 1
+    ? "Puedes transferir el importe acordado a esta cuenta bancaria."
+    : "Puedes transferir el importe acordado a cualquiera de estas cuentas bancarias.", publicar.map(c => {
     if (c.imagen) adjuntar?.(`${c.banco} · ${c.moneda} · termina en ${c.numero.replace(/\D/g, "").slice(-4)}`, c.imagen);
     return [c.banco, `Cuenta: ${c.numero}`, `Titular: ${c.titular}`, `Tipo: ${c.tipo === "ahorro" ? "Ahorros" : "Corriente"}`, `Moneda: ${monedaVisible[c.moneda]}`].join("\n");
   }));

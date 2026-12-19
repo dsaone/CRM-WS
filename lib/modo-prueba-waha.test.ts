@@ -203,6 +203,19 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     await esperarA(() => llamadasA("/api/stopTyping").length > 0);
   });
 
+  it("permite responder por separado a una imagen recién enviada", async () => {
+    await vincular();
+    const imagen = await pedir("/graph/imagen", { telefono: CLIENTE, mime: "image/jpeg", datos: "/9j/AAAA", caption: "PayPal" });
+    expect(imagen.status).toBe(200);
+    const { id } = await imagen.json();
+    const texto = await pedir("/graph/modo-prueba/messages", {
+      to: CLIENTE, type: "text", text: { body: "Puedes enviar el importe acordado a nuestra cuenta de PayPal." }, context: { message_id: id },
+    });
+    expect(texto.status).toBe(200);
+    expect(llamadasA("/api/sendImage")).toHaveLength(1);
+    expect(llamadasA("/api/sendText")[0].cuerpo).toMatchObject({ reply_to: `true_${CLIENTE}@c.us_${id.split(".").at(-1)}` });
+  });
+
   it("quien no está en la lista, los grupos, los estados y lo tuyo en otros chats no existen", async () => {
     await vincular();
     entrante("34699999999", "Soy otro chat del móvil");

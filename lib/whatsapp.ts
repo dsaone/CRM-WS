@@ -102,8 +102,9 @@ export function enviarPlantilla(telefono: string, nombre: string, negocio: strin
   });
 }
 
-export function enviarTexto(telefono: string, texto: string): Promise<string> {
-  return enviarA(telefono, { type: "text", text: { preview_url: false, body: texto } });
+export function enviarTexto(telefono: string, texto: string, responderA?: string): Promise<string> {
+  return enviarA(telefono, { type: "text", text: { preview_url: false, body: texto },
+    ...(responderA ? { context: { message_id: responderA } } : {}) });
 }
 
 /**

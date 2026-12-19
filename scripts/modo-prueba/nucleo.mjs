@@ -173,7 +173,7 @@ export async function arrancarNucleo(o) {
     }
     let id;
     try {
-      id = await conexion.enviar(accion.to, accion.texto);
+      id = await conexion.enviar(accion.to, accion.texto, accion.respondeA);
     } catch (error) {
       if (error?.rechazoConfirmado) return [422, rechazo("WAHA rechazó el mensaje antes de aceptar el envío")];
       return [502, errorGraph("WAHA no confirmó el envío")];

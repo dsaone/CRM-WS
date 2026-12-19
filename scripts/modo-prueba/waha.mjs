@@ -478,7 +478,13 @@ export async function crearConexionWaha(eventos, o) {
     async imagen(telefono, file, caption) {
       const chatId = chatPara(telefono);
       const recibo = await apiBien("POST", "/api/sendImage", { session: SESION, chatId, file, caption }, TIEMPO_ENVIO_MS);
-      return idCorto(recibo?.id) || idCorto(recibo?.key?.id) ? recordarEnvio(recibo) : null;
+      if (!idCorto(recibo?.id) && !idCorto(recibo?.key?.id)) return null;
+      const id = recordarEnvio(recibo);
+      const serializado = typeof recibo.id === "string" && /^true_/.test(recibo.id)
+        ? recibo.id : `true_${chatId}_${id}`;
+      pasados.set(id, { serializado, chat: chatId, mime: file.mimetype });
+      if (pasados.size > MAXIMO_PASADOS) pasados.delete(pasados.keys().next().value);
+      return id;
     },
     async voz(telefono, datos, mime) {
       const chatId = chatPara(telefono);
@@ -487,10 +493,12 @@ export async function crearConexionWaha(eventos, o) {
         return recordarEnvio(await apiBien("POST", "/api/sendVoice", {session: SESION, chatId, file, convert: true}, TIEMPO_ENVIO_MS));
       } finally { fin(chatId); }
     },
-    async enviar(telefono, texto) {
+    async enviar(telefono, texto, respondeA) {
       const chatId = chatPara(telefono);
+      const mensaje = respondeA ? pasados.get(respondeA) : undefined;
       try {
-        const r = await api("POST", "/api/sendText", {session: SESION, chatId, text: texto, linkPreview: false}, TIEMPO_ENVIO_MS);
+        const r = await api("POST", "/api/sendText", {session: SESION, chatId, text: texto, linkPreview: false,
+          ...(mensaje?.chat === chatId ? { reply_to: mensaje.serializado } : {})}, TIEMPO_ENVIO_MS);
         if (r.status < 200 || r.status >= 300) {
           const rechazoConfirmado = [400, 401, 403, 404, 422, 429].includes(r.status);
           throw Object.assign(new Error("WAHA respondió " + r.status), { rechazoConfirmado });

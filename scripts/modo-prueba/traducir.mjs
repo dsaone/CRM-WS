@@ -241,7 +241,8 @@ export function accionDeGraph(cuerpo) {
     const to = unificar(cuerpo.to);
     const texto = cuerpo.text?.body;
     if (!to || typeof texto !== "string" || !texto) return { tipo: "no-valida" };
-    return { tipo: "texto", to, texto };
+    const respondeA = idDeWamid(cuerpo.context?.message_id);
+    return { tipo: "texto", to, texto, ...(respondeA ? { respondeA } : {}) };
   }
   return { tipo: "no-valida" };
 }
