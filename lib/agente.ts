@@ -22,7 +22,7 @@ import {
   todasLasHoras,
   type Ficha,
 } from "./negocio";
-import { buscarArticulos, coincideSku, esArticuloDemo, importeTienda, type Articulo } from "./tienda";
+import { buscarArticulos, coincideSku, esArticuloDemo, importeTienda, respuestaConsultaDeArticulo, type Articulo } from "./tienda";
 import { CONTEXTO_TIENDA, esPromptTienda } from "./prompt-tienda";
 import { fechaLejanaPedida, textoLimiteAgenda, ultimoDiaAgenda } from "./agenda";
 import { CONFIG_AGENTE_POR_DEFECTO, type ConfigAgente } from "./configuracion";
@@ -510,6 +510,12 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
     moneda: cfg.moneda,
     vocabulario: cfg.vocabulario,
   });
+  const sku = entrada.skuConsultado;
+  if (!obligado && sku) {
+    const articulo = entrada.tienda?.find(a => coincideSku(a, sku));
+    const texto = articulo && respuestaConsultaDeArticulo(articulo, pendiente);
+    if (texto) return { texto, mutaciones: [], eventos: [] };
+  }
   const tienda = esPromptTienda(entrada.instrucciones) || !!entrada.tienda?.length || !!entrada.skuConsultado;
   if (!obligado && !tienda) {
     const limite = ultimoDiaAgenda(entrada.ahora, cfg.calendario);

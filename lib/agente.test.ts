@@ -103,7 +103,7 @@ it("recomienda artículos del inventario sin reservar citas ni seleccionar equip
 describe("herramientas", () => {
   it("usa el prompt comercial guardado y acepta el precio del SKU consultado", async () => {
     const a = { id: "demo", sku: "DEMO-NOVA14-8", nombre: "Demo · Laptop Nova 14", precio: 2450000, categoria: "Computadoras", descripcion: "8 GB de RAM", fotoId: null, stock: 6 };
-    const mensaje = "Hola, me interesa Demo · Laptop Nova 14.\nSKU del catálogo: DEMO-NOVA14-8";
+    const mensaje = "Hola, me interesa Demo · Laptop Nova 14.\nSKU del catálogo: DEMO-NOVA14-8\n¿Qué precio tiene?";
     const l = lead({ origen: "whatsapp", mensajes: [{ id: "1", de: "cliente", texto: mensaje, ts: 1 }] });
     const m = modelo(texto("La Laptop Nova 14 de demostración figura a RD$24,500. Es un precio de prueba."));
     const r = await ejecutarAgente({ ...entrada(l, m), instrucciones: PROMPT_TIENDA, tienda: [a], skuConsultado: a.sku });
@@ -112,6 +112,19 @@ describe("herramientas", () => {
     expect(prompt).toContain("República Dominicana");
     expect(prompt).toContain("DEMO-NOVA14-8");
     expect(m.doGenerateCalls[0].tools?.flatMap(h => h.type === "function" ? [h.name] : [])).toContain("guardar_dato");
+  });
+
+  it("resuelve el enlace de WhatsApp por SKU antes del modelo y marca el precio de un demo", async () => {
+    const a = { id: "demo", sku: "DEMO-NOVA14-8", nombre: "Demo · Laptop Nova 14", precio: 2450000, categoria: "Computadoras", descripcion: "8 GB de RAM", fotoId: null, stock: 6 };
+    const mensaje = "Hola, me interesa Demo · Laptop Nova 14.\nSKU del catálogo: DEMO-NOVA14-8";
+    const l = lead({ origen: "whatsapp", mensajes: [{ id: "1", de: "cliente", texto: mensaje, ts: 1 }] });
+    const m = modelo(texto("No se llama al modelo."));
+    const salida = await ejecutarAgente({ ...entrada(l, m), instrucciones: PROMPT_TIENDA, tienda: [{ ...a, id: "otra", sku: "DEMO-NOVA14-16" }, a], skuConsultado: a.sku });
+    expect(salida.texto).toContain("DEMO-NOVA14-8");
+    expect(salida.texto).not.toContain("DEMO-NOVA14-16");
+    expect(salida.texto).toContain("6 unidades simuladas");
+    expect(salida.texto).toContain("demostración");
+    expect(m.doGenerateCalls).toHaveLength(0);
   });
 
   it("mantiene las herramientas de tienda aunque el catálogo esté vacío", async () => {

@@ -36,14 +36,20 @@ export async function prepararCatalogoDemo(): Promise<void> {
     if (e.code === "ENOENT") return null;
     throw e;
   });
-  if (existente) return;
-
-  const estado = { articulos: 0, prompt: false, sku: DATOS_DEMO[0].sku, prueba: "pendiente" };
+  type EstadoDemo = { articulos: number; prompt: boolean; sku: string; prueba: string };
+  const estado: EstadoDemo = existente ? JSON.parse(existente) : { articulos: 0, prompt: false, sku: DATOS_DEMO[0].sku, prueba: "pendiente" };
   const guardarEstado = async () => {
     const temporal = archivo + "." + process.pid + ".tmp";
     await writeFile(temporal, JSON.stringify(estado), { mode: 0o600 });
     await rename(temporal, archivo);
   };
+  if (existente) {
+    if (estado.prueba !== "articulo-confirmado") {
+      estado.prueba = await comprobarConsulta(estado.sku);
+      await guardarEstado();
+    }
+    return;
+  }
 
   const anteriores = (await leerInventario()).articulos;
   for (const { movimiento, fotos, stock, ...ficha } of DATOS_DEMO) {
@@ -103,5 +109,5 @@ async function comprobarConsulta(sku: string): Promise<string> {
 
 function correspondeAlArticulo(r: { texto: string; mostrarArticulos?: string[] }, a: Articulo): boolean {
   if (r.mostrarArticulos?.length) return r.mostrarArticulos.every(id => id === a.id);
-  return r.texto.toLowerCase().includes(a.nombre.replace(/^Demo\s*·\s*/i, "").toLowerCase());
+  return r.texto.includes(a.sku) && r.texto.includes(a.nombre);
 }

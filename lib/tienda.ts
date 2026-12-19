@@ -42,6 +42,19 @@ export function coincideSku(a: Pick<Articulo, "sku">, sku: string): boolean {
   return a.sku.replace(/[\r\n]+/g, " ").toUpperCase() === sku.trim().toUpperCase();
 }
 
+/** Resuelve el mensaje que abre la ficha. Una pregunta añadida sigue el flujo del modelo. */
+export function respuestaConsultaDeArticulo(a: Articulo, texto: string): string | undefined {
+  const reducir = (s: string) => s.replace(/\s+/g, " ").trim();
+  if (reducir(texto) !== reducir(consultaDeArticulo(a))) return;
+  const ficha = a.nombre + " (SKU " + a.sku + ")";
+  if (esArticuloDemo(a)) {
+    return ficha + " figura a " + importeTienda(a.precio) + " con " + a.stock + " unidades simuladas. Es un producto de demostración.";
+  }
+  return a.stock > 0
+    ? ficha + " está en stock por " + importeTienda(a.precio) + ". ¿Qué te gustaría saber del artículo?"
+    : ficha + " está agotado. ¿Quieres que te ayude a buscar una alternativa?";
+}
+
 export const urlFotoCatalogo = (articuloId: string, fotoId: string) =>
   "/api/catalogo/foto?articulo=" + encodeURIComponent(articuloId) + "&id=" + encodeURIComponent(fotoId);
 
