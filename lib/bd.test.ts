@@ -3,8 +3,10 @@ import {
   contarLeads,
   editarProyecto,
   guardarAjustes,
+  guardarAjustesPagos,
   guardarMutaciones,
   leerBd,
+  leerAjustesPagos,
   leerLead,
   leerReservas,
   mensajesDeClientesDesde,
@@ -43,6 +45,7 @@ import { confirmarNombreAdministrativo, unificarChats } from "./unificar-chats";
 import { leerArchivo } from "./tienda-db";
 import type { OpcionesSemilla, SemillaGenerada } from "./semillas/tipos";
 import type { Lead } from "./tipos";
+import { PAGOS_VACIOS } from "./pagos";
 
 // Los ejemplos de W3 cambian de tamaño: las pruebas comparan con crearSemilla, nunca con números fijos.
 // Para probar que la inserción por tablas guarda cada columna, crearSemilla devuelve a mano un
@@ -925,6 +928,16 @@ describe("entregas", () => {
     expect(await actualizarEntregas([{ wamid: "wamid.C", estado: "leido", ts: 4 }])).toBe(0);
     expect(await actualizarEntregas([])).toBe(0);
   });
+});
+
+it("persiste los medios de pago y rechaza cambios desde una revisión anterior", async () => {
+  const antes = await leerAjustesPagos();
+  const pagos = { ...PAGOS_VACIOS, paypal: { activa: true, correo: "pagos@example.com", enlace: "" } };
+  expect(await guardarAjustesPagos(pagos, antes.revision)).toBe(true);
+  expect(await guardarAjustesPagos(PAGOS_VACIOS, antes.revision)).toBe(false);
+  const despues = await leerAjustesPagos();
+  expect(despues).toEqual({ pagos, revision: antes.revision + 1 });
+  expect(await guardarAjustesPagos(antes.pagos, despues.revision)).toBe(true);
 });
 
 describe("configuración guardada", () => {

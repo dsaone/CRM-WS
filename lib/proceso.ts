@@ -9,7 +9,8 @@ import { nombres } from "./proveedores";
 import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente";
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
-import { guardarMutaciones, idFichaPorTelefono, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { guardarMutaciones, idFichaPorTelefono, leerAjustesPagos, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
+import { responderPagos } from "./pagos";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -357,10 +358,13 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         log(`${soloAudios ? "Audio que no se ha podido entender" : "Mensaje que no es texto"} de ${lead.nombre}: se le pide otra vez`);
       } else {
         try {
-          const tienda = await catalogoTienda();
+          const [tienda, { pagos }] = await Promise.all([catalogoTienda(), leerAjustesPagos()]);
           salida = await ejecutarAgente({
             ...entradaParaAgente({ perfil, config, lead, reservas, senal }),
             tienda,
+            pagos,
+            textoParaPago: entrantes.filter((e, i) => e.entendido && (e.audio || lote.mensajes[i]?.tipo === "texto"))
+              .map(e => e.mensaje.texto).join("\n"),
             skuConsultado,
             textoParaNombre: declaracion ? undefined : mensajesParaNombre.map(e => e.mensaje.texto).join("\n"),
           });
@@ -383,6 +387,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         return;
       }
       if (senal.aborted) return;
+
+      if (salida?.consultaPago) {
+        const { pagos } = await leerAjustesPagos();
+        texto = responderPagos(pagos, salida.consultaPago);
+      }
 
       if (porQr && salida && !salida.persona && !salida.mutaciones.some(m => m.t === "estado" && m.estado === "spam") &&
           !lead.mensajes.some(m => m.de === "agente") && /^(?:hola+|buen(?:as|os)(?: días| dias| tardes| noches)?|buen d[ií]a|qu[eé] tal|c[oó]mo est[aá]s|saludos|[\s¡!¿?,.👋])+$/iu.test(textoNuevo.trim())) {

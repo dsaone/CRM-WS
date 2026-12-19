@@ -5,6 +5,7 @@ import { GUARDADA_VACIA, type ConfiguracionResuelta } from "./configuracion";
 import type { Perfil } from "./perfil";
 import { resolver } from "./presets";
 import type { Entrante, Lead, Lote, Mutacion } from "./tipos";
+import { PAGOS_VACIOS } from "./pagos";
 
 // ---- Una base de datos en memoria con lo que hace guardarMutaciones ----
 
@@ -40,6 +41,7 @@ function aplicar(m: Mutacion): void {
 }
 
 vi.mock("./bd", () => ({
+  leerAjustesPagos: vi.fn(async () => ({ pagos: PAGOS_VACIOS, revision: 0 })),
   idFichaPorTelefono: vi.fn(async (telefono: string) => [...bd.leads.values()].find(lead => lead.telefono === telefono)?.id),
   guardarMutaciones: vi.fn(async (ms: Mutacion[]) => {
     bd.guardadas.push(structuredClone(ms));

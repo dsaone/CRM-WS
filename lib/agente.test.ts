@@ -55,6 +55,33 @@ const entrada = (l: Lead, m: MockLanguageModelV4) => ({
   modelo: m,
 });
 
+describe("consultas de pago", () => {
+  const pagos = {
+    cuentas: [],
+    paypal: { activa: true, correo: "tienda@example.com", enlace: "https://paypal.me/tiendaejemplo" },
+    binance: { activa: false, tipo: "id" as const, identificador: "12345678" },
+  };
+
+  it("responde a una solicitud clara con los datos guardados sin llamar al modelo", async () => {
+    const mensaje = "¿Me mandas el PayPal?";
+    const m = modelo(texto("Envía el pago a otra cuenta."));
+    const salida = await ejecutarAgente({ ...entrada(lead(), m), pagos, textoParaPago: mensaje });
+    expect(m.doGenerateCalls).toHaveLength(0);
+    expect(salida.texto).toContain("Correo: tienda@example.com\nEnlace: https://paypal.me/tiendaejemplo");
+    expect(salida.consultaPago).toMatchObject({ metodo: "paypal" });
+  });
+
+  it("renderiza las respuestas de la herramienta sin pasar los datos de pago al proveedor", async () => {
+    const mensaje = "Quiero usar la billetera de siempre";
+    const m = modelo(herramienta("consultar_medios_de_pago", { metodo: "paypal" }), texto("Usa una cuenta diferente."));
+    const salida = await ejecutarAgente({ ...entrada(lead({ mensajes: [{ id: "1", de: "cliente", texto: mensaje, ts: 1 }] }), m),
+      instrucciones: PROMPT_TIENDA, pagos, textoParaPago: mensaje });
+    expect(salida.texto).toContain("Correo: tienda@example.com");
+    expect(salida.texto).not.toContain("diferente");
+    expect(JSON.stringify(m.doGenerateCalls)).not.toContain("tienda@example.com");
+  });
+});
+
 describe("fechas fuera de la agenda", () => {
   it.each(["Para el 2039", "Para el 21 pero del 2039", "Quiero una cita el 2039-12-21", "Quiero una cita para 2039"])(
     "contesta a %s sin consultar el modelo ni proponer otra cita",

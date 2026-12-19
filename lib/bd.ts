@@ -15,6 +15,7 @@ import { type Conexion, type Consultas, conectar } from "./conexion";
 import { avisarCambio } from "./eventos";
 import { log, recortar } from "./log";
 import { esEjemplo, NOMBRE_ETAPA } from "./negocio";
+import { esquemaPagos, PAGOS_VACIOS, type AjustesPagos } from "./pagos";
 import { formatoImporte, unificarTelefono } from "./regional";
 import { confirmarNombreAdministrativo, fichaPorTelefono, unificarChats } from "./unificar-chats";
 import { crearSemilla, OPCIONES_POR_DEFECTO } from "./semilla";
@@ -177,6 +178,8 @@ const ESQUEMA = [
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS logos jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS ejemplos_de text",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS instrucciones jsonb NOT NULL DEFAULT '{}'",
+  "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS pagos jsonb NOT NULL DEFAULT '{}'",
+  "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS revision_pagos integer NOT NULL DEFAULT 0",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
   ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm"].map(
@@ -563,6 +566,19 @@ export async function leerBd(): Promise<Bd> {
 export async function leerConfiguracionGuardada(): Promise<unknown> {
   const [fila] = await filas<{ configuracion: unknown }>("SELECT configuracion FROM ajustes WHERE id = 1");
   return fila?.configuracion ?? {};
+}
+
+export async function leerAjustesPagos(): Promise<{ pagos: AjustesPagos; revision: number }> {
+  const [fila] = await filas<{ pagos: unknown; revision_pagos: number }>("SELECT pagos, revision_pagos FROM ajustes WHERE id = 1");
+  const datos = esquemaPagos.safeParse(fila?.pagos);
+  return { pagos: datos.success ? datos.data : PAGOS_VACIOS, revision: fila?.revision_pagos ?? 0 };
+}
+
+export async function guardarAjustesPagos(pagos: AjustesPagos, revision: number): Promise<boolean> {
+  return (await ejecutar(
+    "UPDATE ajustes SET pagos = $1::text::jsonb, revision_pagos = revision_pagos + 1 WHERE id = 1 AND revision_pagos = $2",
+    [json(pagos), revision],
+  )) === 1;
 }
 
 /**
