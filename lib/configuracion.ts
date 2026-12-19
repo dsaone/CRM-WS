@@ -98,14 +98,18 @@ export type ConfiguracionPublica = Omit<ConfiguracionResuelta, "portada" | "spam
 export interface ConfigAgente { negocio: string; calendario: ReglasAgenda; vocabulario: Vocabulario; campos: CampoLead[]; pistaDatos: { descripcion: string; campo: string }; agente: ReglasAgente; moneda: Moneda }
 export interface NegocioExportado { formato: "crm-whatsapp/negocio@1"; nombre: string; base: SectorPreset; configuracion: Omit<ConfiguracionPerfil, "sector" | "base">; instrucciones: string }
 export interface RevisionPrompt { error?: string; avisos: string[]; info: string[]; catalogo: { activo: boolean; refs: number; disponibles: number }; negociarAPersona: boolean }
-export type IdSeccionConfiguracion = "negocio" | "web" | "asistente" | "agenda" | "whatsapp";
-export const SECCIONES_CONFIGURACION: { id: IdSeccionConfiguracion; nombre: string; ancla: string }[] = [
-  { id: "negocio", nombre: "Tu negocio", ancla: "negocio" },
-  { id: "web", nombre: "Tienda en línea", ancla: "web" },
-  { id: "asistente", nombre: "Tu asistente", ancla: "asistente" },
-  { id: "agenda", nombre: "Horario de citas", ancla: "horario" },
-  { id: "whatsapp", nombre: "Conexiones", ancla: "conexiones" },
-];
+export const SECCIONES_CONFIGURACION = [
+  { id: "negocio", nombre: "Negocio", ancla: "negocio" },
+  { id: "web", nombre: "Tienda", ancla: "web" },
+  { id: "pagos", nombre: "Pagos", ancla: "pagos" },
+  { id: "asistente", nombre: "Asistente", ancla: "asistente" },
+  { id: "multimedia", nombre: "Multimedia", ancla: "multimedia" },
+  { id: "whatsapp", nombre: "WhatsApp", ancla: "conexiones" },
+  { id: "agenda", nombre: "Agenda", ancla: "horario" },
+  { id: "datos", nombre: "Datos", ancla: "datos" },
+  { id: "avanzado", nombre: "Avanzado", ancla: "avanzado" },
+] as const;
+export type IdSeccionConfiguracion = (typeof SECCIONES_CONFIGURACION)[number]["id"];
 export const COLORES_MARCA: { color: string | null; nombre: string }[] = [
   { color: null, nombre: "Clásico" }, { color: "#2b7bb9", nombre: "Azul" }, { color: "#c2562d", nombre: "Teja" },
   { color: "#5b5bd6", nombre: "Violeta" }, { color: "#d9467a", nombre: "Frambuesa" }, { color: "#3d3d3d", nombre: "Grafito" },

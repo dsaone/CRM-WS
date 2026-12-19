@@ -5,10 +5,8 @@ import { useState, type JSX } from "react";
 import { confirmar } from "../confirmaciones";
 import { borrarEjemplos, cargarEjemplos } from "../datos";
 import { useFrases } from "../negocio";
-import { BOTON, BOTON_PRINCIPAL, Dialogo, ENLACE, MARGEN_ANCLA } from "./controles";
+import { BOTON, BOTON_PRINCIPAL, Dialogo, ENLACE } from "./controles";
 import type { PropsBloque } from "./negocio";
-
-// El pie de Ajustes, entre los bloques y «Avanzado»: los clientes de ejemplo y la descarga en CSV.
 
 export function Pie({ datos, recargar, refrescar }: PropsBloque): JSX.Element {
   const frases = useFrases();
@@ -45,7 +43,7 @@ export function Pie({ datos, recargar, refrescar }: PropsBloque): JSX.Element {
   };
 
   return (
-    <div className={`${MARGEN_ANCLA} flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-[14px] border border-linea bg-white px-6 py-4 max-sm:px-4`}>
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-4">
       <div className="flex items-center gap-3 max-lg:flex-wrap">
         <span className="text-[14px] leading-5 font-medium">{frases.seccionClientes} de ejemplo:</span>
         <button type="button" onClick={() => void cargar()} disabled={ocupado !== null} className={BOTON}>

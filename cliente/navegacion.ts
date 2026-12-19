@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { SECCIONES_CONFIGURACION, type IdSeccionConfiguracion } from "@/lib/configuracion";
 
-// La sección del panel vive en la URL: /panel, #clientes, #agenda, #ajustes[-negocio|-web|-asistente|-horario|-conexiones]
+// La vista y la pestaña de Ajustes viven en la URL, por ejemplo /panel#ajustes-pagos.
 // y ?cliente={id}. Al recargar se queda donde estaba. W11 la hace suya en la fase 3; las firmas no cambian.
 
 export type Vista = "hoy" | "clientes" | "agenda" | "chats" | "articulos" | "configuracion";

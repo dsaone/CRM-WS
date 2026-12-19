@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type JSX } from "react";
+import { useCallback, useEffect, useRef, useState, type JSX, type KeyboardEvent, type ReactNode } from "react";
 import type { EstadoPlantilla } from "@/lib/api-tipos";
 import { SECCIONES_CONFIGURACION, type IdSeccionConfiguracion } from "@/lib/configuracion";
 import type { Bd } from "@/lib/tipos";
@@ -14,33 +14,30 @@ import { SelectorIA } from "./selector-ia";
 import { BloqueAsistente } from "./configuracion/asistente";
 import { Avanzado } from "./configuracion/avanzado";
 import { Conexiones } from "./configuracion/conexiones";
-import { Bloque, BOTON, menosMovimiento } from "./configuracion/controles";
+import { Bloque, BOTON } from "./configuracion/controles";
 import { BloqueNegocio } from "./configuracion/negocio";
 import { BloqueWeb } from "./configuracion/web";
 import { Pie } from "./configuracion/pie";
 import { irA } from "./navegacion";
 
-// Ajustes: una página con cinco bloques («Tu negocio», «Tu web», «Tu asistente», «Horario de citas» y
-// «Conexiones»), el pie con los clientes de ejemplo y el CSV, y «Avanzado», cerrado. Cada control se
-// guarda al cambiarlo y dice «Guardado» a su lado. Lo que no está aquí se adapta con Claude Code.
-
-const SECCION = Object.fromEntries(SECCIONES_CONFIGURACION.map((s) => [s.id, s])) as Record<IdSeccionConfiguracion, (typeof SECCIONES_CONFIGURACION)[number]>;
-
 export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; bloque: IdSeccionConfiguracion | null }): JSX.Element {
   const { bd, refrescar, bloque } = p;
   const { datos, error, recargar } = useConfiguracion(bd.configuracion?.firma);
+  const activa = bloque ?? SECCIONES_CONFIGURACION[0].id;
+  const [visitadas, setVisitadas] = useState(() => new Set([activa]));
+  const raiz = useRef<HTMLDivElement>(null);
+  const barra = useRef<HTMLDivElement>(null);
+  const botones = useRef<Partial<Record<IdSeccionConfiguracion, HTMLButtonElement | null>>>({});
   const [plantillas, setPlantillas] = useState<EstadoPlantilla[] | null>(null);
   const [informacionNueva, setInformacionNueva] = useState<{ texto: string; vez: number } | null>(null);
-  const titulos = useRef<Partial<Record<IdSeccionConfiguracion, HTMLHeadingElement | null>>>({});
-  const cargado = datos !== null;
 
-  // Los estados de los mensajes aprobados: una vez al montar (y otra tras el aviso de prueba).
   const releerPlantillas = useCallback(async () => {
     setPlantillas(await leerPlantillas());
   }, []);
+  const cargoAsistente = activa === "asistente" || visitadas.has("asistente");
   useEffect(() => {
-    void releerPlantillas();
-  }, [releerPlantillas]);
+    if (cargoAsistente) void releerPlantillas();
+  }, [cargoAsistente, releerPlantillas]);
 
   // Los avisos del servidor, una vez cada uno.
   const vistos = useRef(new Set<string>());
@@ -52,76 +49,85 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
     }
   }, [datos?.avisos]);
 
-  // Al pedir un bloque (#ajustes-horario…), se lleva a la vista y su título se lleva el foco.
-  const llevarA = useCallback((id: IdSeccionConfiguracion) => {
-    const seccion = document.getElementById(SECCION[id].ancla);
-    seccion?.scrollIntoView({ block: "start", behavior: menosMovimiento() ? "auto" : "smooth" });
-    titulos.current[id]?.focus({ preventScroll: true });
-  }, []);
   useEffect(() => {
-    if (bloque && cargado) llevarA(bloque);
-  }, [bloque, cargado, llevarA]);
+    // Los formularios visitados conservan sus borradores al cambiar de pestaña.
+    setVisitadas(anteriores => anteriores.has(activa) ? anteriores : new Set([...anteriores, activa]));
+    const fila = barra.current;
+    const boton = botones.current[activa];
+    if (!fila || !boton) return;
+    const borde = fila.getBoundingClientRect();
+    const tab = boton.getBoundingClientRect();
+    if (tab.left < borde.left) fila.scrollLeft -= borde.left - tab.left;
+    if (tab.right > borde.right) fila.scrollLeft += tab.right - borde.right;
+    if (raiz.current && raiz.current.getBoundingClientRect().top < borde.top - 1) {
+      raiz.current.scrollIntoView({ block: "start" });
+    }
+  }, [activa]);
 
-  const irABloque = useCallback(
-    (id: IdSeccionConfiguracion) => {
-      irA("configuracion", { bloque: id });
-      llevarA(id);
-    },
-    [llevarA],
-  );
+  const irABloque = (id: IdSeccionConfiguracion) => {
+    irA("configuracion", { bloque: id });
+    botones.current[id]?.focus({ preventScroll: true });
+  };
+  const navegarPestanas = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+    const n = SECCIONES_CONFIGURACION.length;
+    const destino = e.key === "ArrowLeft" ? (i + n - 1) % n : e.key === "ArrowRight" ? (i + 1) % n
+      : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : null;
+    if (destino === null) return;
+    e.preventDefault();
+    irABloque(SECCIONES_CONFIGURACION[destino].id);
+  };
 
-  if (!datos) {
-    return (
-      <div className="w-full">
-        {error ? (
-          <div role="alert" className="flex items-center justify-between gap-4 rounded-[14px] border border-linea bg-white px-6 py-5">
-            <p className="text-[14px] leading-5">No se han podido cargar los ajustes.</p>
-            <button type="button" onClick={() => void recargar()} className={BOTON}>
-              Reintentar
-            </button>
-          </div>
-        ) : (
-          <p aria-live="polite" className="px-1 py-5 text-[14px] leading-5 text-secundario">
-            Cargando ajustes…
-          </p>
-        )}
-      </div>
-    );
-  }
-
-  const comun = { datos, recargar, refrescar };
-  const refTitulo = (id: IdSeccionConfiguracion) => (el: HTMLHeadingElement | null) => {
-    titulos.current[id] = el;
+  const comun = datos && { datos, recargar, refrescar };
+  const paneles: Partial<Record<IdSeccionConfiguracion, ReactNode>> = {
+    pagos: <AjustesDePago />,
+    multimedia: <AjustesMultimedia />,
+    web: <Bloque id="web" titulo="Tienda en línea"><BloqueWeb /></Bloque>,
+    whatsapp: <Bloque id="conexiones" titulo="Conexiones de WhatsApp"><div className="py-3"><Conexiones /></div></Bloque>,
+    ...(comun && {
+      negocio: <Bloque id="negocio" titulo="Tu negocio"><BloqueNegocio {...comun} /></Bloque>,
+      asistente: <Bloque id="asistente" titulo="Tu asistente">
+        <SelectorIA />
+        <BloqueAsistente {...comun} bd={bd} plantillas={plantillas} releerPlantillas={releerPlantillas} informacionNueva={informacionNueva} />
+      </Bloque>,
+      agenda: <Bloque id="horario" titulo="Horario de citas"><BloqueAgenda {...comun} bd={bd} /></Bloque>,
+      datos: <Bloque id="datos" titulo="Datos del CRM"><Pie {...comun} /></Bloque>,
+      avanzado: <Avanzado {...comun} irABloque={irABloque}
+        alGuardarInstrucciones={(texto) => setInformacionNueva((antes) => ({ texto, vez: (antes?.vez ?? 0) + 1 }))} />,
+    }),
   };
 
   return (
-    <div className="flex w-full flex-col gap-5 pb-10">
-      <AjustesDePago />
-      <AjustesMultimedia />
-      <Bloque id={SECCION.negocio.ancla} titulo={SECCION.negocio.nombre} tituloRef={refTitulo("negocio")}>
-        <BloqueNegocio {...comun} />
-      </Bloque>
-      <Bloque id={SECCION.web.ancla} titulo={SECCION.web.nombre} tituloRef={refTitulo("web")}>
-        <BloqueWeb />
-      </Bloque>
-      <Bloque id={SECCION.asistente.ancla} titulo={SECCION.asistente.nombre} tituloRef={refTitulo("asistente")}>
-        <SelectorIA />
-        <BloqueAsistente {...comun} bd={bd} plantillas={plantillas} releerPlantillas={releerPlantillas} informacionNueva={informacionNueva} />
-      </Bloque>
-      <Bloque id={SECCION.agenda.ancla} titulo={SECCION.agenda.nombre} tituloRef={refTitulo("agenda")}>
-        <BloqueAgenda {...comun} bd={bd} />
-      </Bloque>
-      <Bloque id={SECCION.whatsapp.ancla} titulo={SECCION.whatsapp.nombre} tituloRef={refTitulo("whatsapp")}>
-        <div className="pt-3 pb-4">
-          <Conexiones />
+    <div ref={raiz} className="flex w-full min-w-0 scroll-mt-[120px] flex-col gap-5 pb-10 lg:scroll-mt-16">
+      <div className="sticky top-[120px] z-10 bg-lienzo lg:top-16">
+        <div ref={barra} role="tablist" aria-label="Categorías de ajustes"
+          className="flex gap-0.5 overflow-x-auto overscroll-x-contain border-b border-linea">
+          {SECCIONES_CONFIGURACION.map(({ id, nombre }, i) => (
+            <button key={id} id={`pestana-ajustes-${id}`} type="button" role="tab"
+              ref={el => { botones.current[id] = el; }}
+              aria-selected={activa === id}
+              aria-controls={`contenido-ajustes-${id}`}
+              tabIndex={activa === id ? 0 : -1}
+              onClick={() => irABloque(id)}
+              onKeyDown={e => navegarPestanas(e, i)}
+              className={`h-11 shrink-0 cursor-pointer whitespace-nowrap border-b-2 px-3 text-[14px] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-tinta ${activa === id
+                ? "border-marca font-semibold text-tinta"
+                : "border-transparent font-medium text-secundario hover:bg-white/60 hover:text-tinta"}`}>
+              {nombre}
+            </button>
+          ))}
         </div>
-      </Bloque>
-      <Pie {...comun} />
-      <Avanzado
-        {...comun}
-        irABloque={irABloque}
-        alGuardarInstrucciones={(texto) => setInformacionNueva((antes) => ({ texto, vez: (antes?.vez ?? 0) + 1 }))}
-      />
+      </div>
+      {SECCIONES_CONFIGURACION.map(({ id }) => (
+        <section key={id} id={`contenido-ajustes-${id}`} role="tabpanel" aria-labelledby={`pestana-ajustes-${id}`}
+          tabIndex={0} hidden={activa !== id}>
+          {(activa === id || visitadas.has(id)) && (paneles[id] ?? (error
+            ? <div role="alert" className="flex items-center justify-between gap-4 rounded-[14px] border border-linea bg-white px-6 py-5">
+                <p className="text-sm">No se han podido cargar los ajustes.</p>
+                <button type="button" onClick={() => void recargar()} className={BOTON}>Reintentar</button>
+              </div>
+            : <p role="status" className="px-1 py-5 text-sm text-secundario">Cargando ajustes…</p>))}
+        </section>
+      ))}
     </div>
   );
 }

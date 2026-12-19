@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronRight, Lock } from "lucide-react";
+import { Lock } from "lucide-react";
 import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from "react";
 import { lugarDeZona, ZONAS_HORARIAS } from "@/lib/agenda";
 import { conListaPaseSiempre, diasASemanas, informacionDe, listaPaseSiempre, semanasADias } from "@/lib/ajustes";
@@ -16,6 +16,7 @@ import { guardarCampo } from "./guardar";
 import {
   AREA,
   Ayuda,
+  Bloque,
   BOTON,
   BOTON_PRINCIPAL,
   CampoTexto,
@@ -30,7 +31,6 @@ import {
   FOCO,
   LineaAtencion,
   MARGEN_ANCLA,
-  menosMovimiento,
   SELECT,
   Segmentado,
   cifra,
@@ -38,51 +38,29 @@ import {
 } from "./controles";
 import type { PropsBloque } from "./negocio";
 
-// «Avanzado», cerrado: las instrucciones completas, la lista de pase, las frases fijas, la
-// clave de las notas de voz, la agenda fina, el mensaje de bienvenida, el lema, la privacidad y
-// «Borrar todo».
-
 export function Avanzado(p: PropsBloque & { alGuardarInstrucciones: (texto: string) => void; irABloque: (id: "whatsapp") => void }): JSX.Element {
   return (
-    <details
-      className={`group ${MARGEN_ANCLA} rounded-[14px] border border-linea bg-white`}
-      onToggle={(evento) => {
-        // Al abrirlo, su título nunca queda debajo de la barra de arriba.
-        const detalles = evento.currentTarget;
-        if (!detalles.open) return;
-        const barra = document.querySelector("main > header")?.getBoundingClientRect().bottom ?? 0;
-        if (detalles.getBoundingClientRect().top < barra) detalles.scrollIntoView({ block: "start", behavior: menosMovimiento() ? "auto" : "smooth" });
-      }}
-    >
-      <summary
-        className={`flex cursor-pointer list-none items-center gap-2 rounded-[14px] px-6 py-4 max-lg:min-h-11 max-sm:px-4 text-[17px] leading-6 font-medium tracking-[-0.01em] select-none [&::-webkit-details-marker]:hidden ${FOCO}`}
-      >
-        <ChevronRight aria-hidden className="size-[18px] text-secundario transition-transform duration-200 ease-out group-open:rotate-90 motion-reduce:transition-none" strokeWidth={2} />
-        Avanzado
-      </summary>
-      <div className="divide-y divide-linea border-t border-linea px-6 pb-2 max-sm:px-4">
-        <Seccion titulo="Instrucciones completas del asistente">
-          <Instrucciones {...p} />
-        </Seccion>
-        <PaseSiempre {...p} />
-        <Seccion titulo="Frases fijas">
-          <Frases {...p} />
-        </Seccion>
-
-        <div className="py-4">
-          <CampoClave nombre="GEMINI_API_KEY" etiqueta="Notas de voz" />
-        </div>
-        <Seccion titulo="Agenda">
-          <AgendaFina {...p} />
-        </Seccion>
-        <Seccion titulo="Mensajes aprobados">
-          <MensajeBienvenida {...p} />
-        </Seccion>
-        <Web {...p} />
-        <BorrarTodo {...p} />
-        <Acceso />
+    <Bloque id="avanzado" titulo="Ajustes avanzados">
+      <Seccion titulo="Instrucciones completas del asistente">
+        <Instrucciones {...p} />
+      </Seccion>
+      <PaseSiempre {...p} />
+      <Seccion titulo="Frases fijas">
+        <Frases {...p} />
+      </Seccion>
+      <div className="py-4">
+        <CampoClave nombre="GEMINI_API_KEY" etiqueta="Notas de voz" />
       </div>
-    </details>
+      <Seccion titulo="Agenda">
+        <AgendaFina {...p} />
+      </Seccion>
+      <Seccion titulo="Mensajes aprobados">
+        <MensajeBienvenida {...p} />
+      </Seccion>
+      <Web {...p} />
+      <BorrarTodo {...p} />
+      <Acceso />
+    </Bloque>
   );
 }
 

@@ -250,9 +250,9 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     { id: "hoy", nombre: "Hoy", Icono: Sun },
     { id: "chats", nombre: "Chats", Icono: MessageCircle },
     { id: "articulos", nombre: "Artículos", Icono: Package },
+    { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
     { id: "agenda", nombre: "Agenda", Icono: CalendarDays },
-    { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
   ];
   const tituloVista = secciones.find((s) => s.id === vista)?.nombre ?? "Hoy";
   const cita = cfg.vocabulario.cita;
@@ -301,8 +301,6 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         </button>
       );
     });
-
-  const itemsOscuros = itemsNavegacion(false);
 
   // ─── El menú del móvil: debajo de la barra de arriba; Escape, tocar fuera o elegir lo cierran. ───
   const [menu, setMenu] = useState(false);
@@ -368,7 +366,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   return (
     <div className="min-h-screen bg-lienzo lg:grid lg:grid-cols-[240px_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-screen flex-col self-start bg-[#151515] px-3 pt-4 pb-3 text-white lg:flex">
+      <aside className="sticky top-0 hidden h-dvh flex-col self-start overflow-y-auto bg-[#151515] px-3 pt-4 pb-3 text-white lg:flex">
         <div className="flex items-start gap-2.5 px-1.5">
           {logo ? (
             <span className="flex h-10 max-w-[88px] shrink-0 items-center justify-center rounded-[8px] bg-white px-1.5">
@@ -423,8 +421,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         </div>
 
         <nav aria-label="Secciones del panel" className="mt-4 flex flex-1 flex-col gap-0.5">
-          {itemsOscuros.slice(0, 3)}
-          <div className="mt-auto pt-3">{itemsOscuros[3]}</div>
+          {itemsNavegacion(false)}
         </nav>
 
         <div className="mt-3 flex flex-col gap-1 border-t border-white/10 pt-3">

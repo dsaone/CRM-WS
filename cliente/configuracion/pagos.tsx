@@ -83,7 +83,7 @@ export function AjustesDePago() {
 
   const pagos = vista?.pagos;
   return (
-    <Bloque id="ajustes-pagos" titulo="Medios de pago" subtitulo="El asistente comparte por WhatsApp los datos de los métodos activos.">
+    <Bloque id="medios-de-pago" titulo="Medios de pago" subtitulo="El asistente comparte por WhatsApp los datos de los métodos activos.">
       {!pagos ? <div className="grid justify-items-start gap-2 py-4">
         <p role={error ? "alert" : "status"} className="text-sm text-secundario">{error || "Cargando medios de pago…"}</p>
         {error && <button type="button" className={BOTON} onClick={() => void cargar()}>Reintentar</button>}
