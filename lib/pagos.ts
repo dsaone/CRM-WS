@@ -132,8 +132,8 @@ export function detectarConsultaPagos(texto: string, anterior: string, pagos: Aj
   const bancaria = /\b(?:transferencia|transferir(?:te|les?)?|deposit(?:o|ar(?:te|les?)?)|cuentas? (?:de banco|bancarias?))\b/.test(t);
   const pregunta = /[?¿]/.test(texto) || /\b(?:tienen|tienes|aceptan|aceptas|pasa(?:me)?|manda(?:me)?|envia(?:me)?|dime|comparte|dame|como|donde|cual(?:es)?|puedo|datos|enlace|numero)\b/.test(t);
   const opciones = /\b(?:formas|medios|metodos|opciones) (?:de|para) pag[oa]r?\b|\b(?:como|donde) (?:les |te )?(?:puedo )?pagar(?:les|te)?\b/.test(t);
-  const siguiendo = /(?:^|\n)(?:Tengo cuentas en |Tengo varias cuentas en |Las monedas disponibles|Puedes pagar por )/.test(anterior);
-  const nombreAnterior = anterior.match(/(?:^|\n)(?:Las monedas disponibles en (.+?) son |Tengo varias cuentas en (.+?) en )/);
+  const siguiendo = /\b(?:Tengo cuentas en |Tengo varias cuentas en |Las monedas disponibles|Puedes pagar por )/.test(anterior);
+  const nombreAnterior = anterior.match(/\b(?:Las monedas disponibles en (.+?) son |Tengo varias cuentas en (.+?) en )/);
   const bancoAnterior = nombreAnterior ? claveBanco(nombreAnterior[1] || nombreAnterior[2]) : undefined;
   if (opciones || (paypal && binance && pregunta)) return { metodo: "opciones" };
   if ((paypal || binance) && (pregunta || siguiendo || /^(?:por )?(?:paypal|binance(?: pay)?)$/.test(t))) {

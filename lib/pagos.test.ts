@@ -37,7 +37,7 @@ describe("medios de pago", () => {
   it("mantiene el banco elegido cuando pregunta por la moneda", () => {
     const primera = responderPagos(pagos, detectarConsultaPagos("¿Tienen cuenta en el Banco Palma?", "", pagos)!);
     expect(primera).toContain("¿En qué moneda");
-    const consulta = detectarConsultaPagos("En dólares", primera, pagos)!;
+    const consulta = detectarConsultaPagos("En dólares", "Soy el asistente virtual de la tienda. " + primera, pagos)!;
     expect(consulta).toMatchObject({ banco: "palma", moneda: "USD" });
     expect(responderPagos(pagos, consulta)).toContain("Cuenta: 0000-0003");
   });
