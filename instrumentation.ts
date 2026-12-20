@@ -141,6 +141,10 @@ export async function register() {
     }
     const { recuperarBuzon } = await import("./lib/buzon-arranque");
     recuperarBuzon();
+    if (dominio) {
+      const { arrancarSeguimiento } = await import("./lib/seguimiento-arranque");
+      arrancarSeguimiento();
+    }
     const [tunel, meta, modoPrueba, http] = await Promise.all([import("./lib/tunel"), import("./lib/meta"), import("./lib/modo-prueba"), import("node:http")]);
     // En modo servidor, la pregunta de «¿ya estás?» va con el Host del dominio (lo exige proxy.ts).
     const conHost = dominio && tunel.modoServidor() ? { host: dominio, pedir: http.request } : undefined;

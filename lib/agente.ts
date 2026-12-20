@@ -22,7 +22,7 @@ import {
   todasLasHoras,
   type Ficha,
 } from "./negocio";
-import { buscarArticulos, coincideSku, detalleArticulo, disponibleArticulo, esArticuloDemo, importeTienda, respuestaConsultaDeArticulo, type Articulo } from "./tienda";
+import { buscarArticulos, CIERRE_DOBLE_ALTERNATIVA, coincideSku, descartaArticulo, detalleArticulo, disponibleArticulo, esArticuloDemo, importeTienda, orientarUsoComputadora, respuestaConsultaDeArticulo, skuDeConsultaCatalogo, terminaConsulta, type Articulo } from "./tienda";
 import { CONTEXTO_TIENDA, esPromptTienda, motivoComercial, preguntaNombreComercial, proponePrecio } from "./prompt-tienda";
 import { CABECERA_PAGO, CABECERA_PAGO_WHATSAPP, consultaPagos, detectarConsultaPagos, mencionaPagoReal, responderPagos, type AjustesPagos, type ConsultaPago } from "./pagos";
 import { fechaLejanaPedida, textoLimiteAgenda, ultimoDiaAgenda } from "./agenda";
@@ -565,6 +565,40 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
     const consultaPago = detectarConsultaPagos(entrada.textoParaPago, anterior, entrada.pagos);
     if (consultaPago && !(articulo && esArticuloDemo(articulo))) {
       return { texto: responderPagos(entrada.pagos, consultaPago), consultaPago, mutaciones: [], eventos: [] };
+    }
+  }
+  if (!obligado && tienda) {
+    if (terminaConsulta(textoActual)) return { texto: "Entendido. Gracias por escribirnos.", mutaciones: [], eventos: [] };
+    const recientes = entrada.lead.mensajes.slice(-12);
+    const desdeFicha = recientes.findLastIndex(m => m.de === "cliente" && !!skuDeConsultaCatalogo(m.texto));
+    if (desdeFicha >= 0) {
+      const referencia = skuDeConsultaCatalogo(recientes[desdeFicha].texto)!;
+      const articulo = entrada.tienda?.find(a => coincideSku(a, referencia));
+      const turnoPrevio = recientes.findLastIndex(m => m.de === "agente" && m.entrega !== "fallido");
+      if (articulo && !esArticuloDemo(articulo)) {
+        if (recientes[turnoPrevio]?.texto.trimEnd().endsWith(CIERRE_DOBLE_ALTERNATIVA)) {
+          if (/^\s*(?:(?:prefiero|por|para|mejor|lo quiero por|revisemos)\s+)?(?:el\s+)?(?:env[ií]o|retiro|retirarl[oa])(?:\s*,?\s*(?:por favor|gracias))?[.!\s]*$/i.test(textoActual)) {
+            return paseForzado(entrada, "Coordinar una entrega o retiro", "Perfecto. Te paso con el equipo para confirmar los detalles.");
+          }
+          if (/^\s*(?:s[ií]|dale|claro|de acuerdo|perfecto)[.!\s]*$/i.test(textoActual)) {
+            return { texto: "¡Perfecto! " + CIERRE_DOBLE_ALTERNATIVA, mutaciones: [], eventos: [] };
+          }
+        }
+        if (descartaArticulo(textoActual)) {
+          const yaDescarto = recientes.slice(desdeFicha + 1, turnoPrevio).some(m => m.de === "cliente" && descartaArticulo(m.texto));
+          const otras = (entrada.tienda ?? []).filter(a => a.id !== articulo.id && a.categoria === articulo.categoria &&
+            a.tipoCatalogo === articulo.tipoCatalogo && disponibleArticulo(a) && !esArticuloDemo(a));
+          const alternativa = otras.sort((a, b) => Math.abs(a.precio - articulo.precio) - Math.abs(b.precio - articulo.precio))[0];
+          const texto = yaDescarto ? "Entendido. Gracias por escribirnos." : alternativa
+            ? `Entiendo. También tenemos ${alternativa.nombre} disponible por ${importeTienda(alternativa.precio)}. ¿Quieres que te muestre esa opción?`
+            : "Entiendo. Para ver si puedo ofrecerte algo que te convenga, ¿qué te gustaría cambiar de esa opción?";
+          return { texto, mutaciones: [], eventos: [] };
+        }
+        const orientacion = orientarUsoComputadora(articulo, textoActual);
+        if (orientacion) return { texto: orientacion, mutaciones: [], eventos: [] };
+        // Para preguntas concretas del mismo hilo, conserva la ficha vigente en el contexto del modelo.
+        if (!sku) entrada = { ...entrada, skuConsultado: referencia };
+      }
     }
   }
   if (!obligado && !tienda) {

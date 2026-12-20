@@ -6,6 +6,8 @@ import type { Lead } from "@/lib/tipos";
 import { estadoPedido, ETAPAS_VENTA, type Oportunidad } from "@/lib/ventas";
 import { confirmar } from "./confirmaciones";
 import { hrefDe } from "./navegacion";
+import type { Seguimiento } from "@/lib/seguimiento";
+import { VistaSeguimiento } from "./seguimiento";
 
 const CAMPO = "mt-1 w-full rounded-lg border border-linea bg-white px-3 py-2 text-sm";
 const BOTON = "rounded-lg border border-linea bg-white px-3 py-2 text-sm hover:bg-lienzo disabled:opacity-50";
@@ -163,12 +165,14 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [lista, setLista] = useState(false);
-  const [vista, setVista] = useState<"embudo" | "pedidos">("embudo");
+  const [vista, setVista] = useState<"embudo" | "pedidos" | "seguimiento">("embudo");
+  const [seguimientos, setSeguimientos] = useState<Seguimiento[]>([]);
   const [mostrarCompletados, setMostrarCompletados] = useState(false);
 
   const cargar = useCallback(async () => {
-    const v = await datos(await fetch("/api/ventas", { cache: "no-store" }));
+    const [v, s] = await Promise.all([fetch("/api/ventas", { cache: "no-store" }).then(datos), fetch("/api/seguimiento", { cache: "no-store" }).then(datos)]);
     setVentas(v);
+    setSeguimientos(s);
     setLista(true);
   }, []);
   useEffect(() => {
@@ -193,6 +197,8 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
   }
   const abierta = ventas.find(v => v.id === seleccion);
   const pedidos = ventas.filter(o => o.pedido && (mostrarCompletados || o.pedido.completadoEn === null));
+  const enSeguimiento = new Set(seguimientos.map(f => f.id));
+  const porRevisar = seguimientos.filter(f => f.enviable).length;
   const clientes = Object.values(leads).filter(l => l.estado !== "spam" && l.origen !== "prueba").sort((a,b) => a.nombre.localeCompare(b.nombre, "es"));
 
   return <div className="space-y-4">
@@ -202,6 +208,8 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
           onClick={() => { setVista("embudo"); setSeleccion(""); }}>Embudo</button>
         <button type="button" aria-pressed={vista === "pedidos"} className={vista === "pedidos" ? PRINCIPAL : BOTON}
           onClick={() => { setVista("pedidos"); setSeleccion(""); setCrear(false); }}>Pedidos</button>
+        <button type="button" aria-pressed={vista === "seguimiento"} className={vista === "seguimiento" ? PRINCIPAL : BOTON}
+          onClick={() => { setVista("seguimiento"); setSeleccion(""); setCrear(false); }}>Seguimiento{porRevisar ? " · " + porRevisar : ""}</button>
         {vista === "embudo" && <button type="button" className={BOTON} onClick={() => setCrear(!crear)}>{crear ? "Cancelar alta" : "Nueva oportunidad"}</button>}
       </div>
       <button type="button" className={BOTON} onClick={() => void cargar().catch(e => setError(e.message))}>Actualizar</button>
@@ -223,6 +231,7 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
     {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
     {abierta && <DetalleVenta key={abierta.id} o={abierta} articulos={articulos} operar={operar} ocupado={ocupado} />}
     {!lista && !error && <p role="status" className="text-sm text-secundario">Cargando oportunidades…</p>}
+    {lista && vista === "seguimiento" && <VistaSeguimiento filas={seguimientos} recargar={cargar} />}
     {lista && vista === "pedidos" && <section aria-label="Pedidos" className="space-y-3">
       <label className="block text-sm"><input type="checkbox" checked={mostrarCompletados}
         onChange={e => setMostrarCompletados(e.target.checked)} /> Mostrar también pedidos completados</label>
@@ -238,7 +247,7 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
     </section>}
     {lista && vista === "embudo" && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       {ETAPAS_VENTA.map(([id,nombre]) => {
-        const grupo = ventas.filter(o => o.etapa === id);
+        const grupo = ventas.filter(o => o.etapa === id && !enSeguimiento.has(o.id));
         return <section key={id} aria-label={nombre} className="min-w-0 space-y-2 rounded-xl border border-linea p-3">
           <h2 className="text-sm font-semibold">{nombre} <span className="text-xs font-normal text-secundario">{grupo.length}</span></h2>
           {!grupo.length && <p className="text-xs text-secundario">Sin oportunidades</p>}

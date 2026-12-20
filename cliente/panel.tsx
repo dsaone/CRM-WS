@@ -65,13 +65,20 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   const [esMac, setEsMac] = useState<boolean | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const [renovaciones, setRenovaciones] = useState<AvisosRenovacion>({ porVencer: 0, vencidas: 0 });
+  const [seguimientosPendientes, setSeguimientosPendientes] = useState(0);
   const cargarAvisosRenovacion = useCallback(() => {
     void fetch("/api/renovaciones?avisos=1", { cache: "no-store" }).then(async r => {
       if (r.ok) setRenovaciones(await r.json());
     }).catch(() => {});
   }, []);
   useEffect(() => {
-    const actualizar = () => { if (document.visibilityState === "visible") cargarAvisosRenovacion(); };
+    const actualizar = () => {
+      if (document.visibilityState !== "visible") return;
+      cargarAvisosRenovacion();
+      void fetch("/api/seguimiento?avisos=1", { cache: "no-store" }).then(async r => {
+        if (r.ok) setSeguimientosPendientes((await r.json()).pendientes);
+      }).catch(() => {});
+    };
     actualizar();
     const reloj = setInterval(actualizar, 60000);
     document.addEventListener("visibilitychange", actualizar);
@@ -278,6 +285,11 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   const contador = (id: Vista) => {
     if (!lista) return null;
+    if (id === "ventas" && seguimientosPendientes > 0) {
+      return <span className="ml-auto rounded-full bg-atencion/15 px-1.5 text-xs text-atencion-texto">
+        <span aria-hidden>{seguimientosPendientes}</span><span className="sr-only">{seguimientosPendientes} seguimientos por revisar</span>
+      </span>;
+    }
     if (id === "renovaciones" && avisosRenovacion > 0) {
       return <span className="ml-auto rounded-full bg-atencion/15 px-1.5 text-xs text-atencion-texto">
         <span aria-hidden>{avisosRenovacion}</span><span className="sr-only">{avisosRenovacion} avisos de vencimiento</span>
@@ -585,6 +597,10 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         <div className="px-4 py-6 sm:px-6">
           <div className={`flex flex-col gap-5 ${columna}`}>
             {mostrarPrimero && <PrimerCliente contestar={contestarPrimero} cliente={cfg.vocabulario.cliente} />}
+            {vista === "hoy" && seguimientosPendientes > 0 && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-linea bg-white p-4" aria-label="Avisos de seguimiento">
+              <p className="text-sm font-medium">{seguimientosPendientes} oportunidades con seguimiento pendiente</p>
+              <button type="button" className="rounded-lg border border-linea px-3 py-2 text-sm" onClick={() => irA("ventas")}>Revisar en Ventas</button>
+            </section>}
             {vista === "hoy" && avisosRenovacion > 0 && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-linea bg-white p-4" aria-label="Avisos de renovaciones">
               <div><h2 className="text-sm font-semibold">Suscripciones que requieren atención</h2>
                 <p className="text-sm text-secundario">{renovaciones.porVencer} por vencer · {renovaciones.vencidas} vencidas</p>

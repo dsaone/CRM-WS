@@ -65,9 +65,24 @@ export function respuestaConsultaDeArticulo(a: Articulo, texto: string): string 
   const consulta = a.categoria === "Computadoras" ? "¿La buscas para estudiar, trabajar o para otro uso?"
     : a.categoria === "Celulares" ? "¿Qué te importa más en el celular: cámara, batería o almacenamiento?"
     : a.categoria === "Accesorios" ? "¿Con qué equipo lo quieres usar?" : "¿Quieres que te cuente más o prefieres coordinar la compra?";
-  const datos = a.especificaciones;
-  const detalle = [datos?.ram && `${datos.ram} de RAM`, datos?.almacenamiento && `${datos.almacenamiento} de almacenamiento`].filter(Boolean).join(" y ");
-  return `¡Hola! Tenemos disponible ${ficha} por ${importeTienda(a.precio)}.${detalle ? ` Esta unidad trae ${detalle}.` : ""}\n\n${consulta}`;
+  return `¡Hola! Sí, tenemos disponible ${ficha} por ${importeTienda(a.precio)}. ${consulta}`;
+}
+
+const turnoSimple = (t: string) => t.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase().replace(/[.!¿?¡,]+/g, " ").replace(/\s+/g, " ").trim();
+export const descartaArticulo = (texto: string) => /^(?:no me interesa(?: (?:este|esta|ese|esa)(?: (?:equipo|computadora|laptop|celular))?)?|no me convence|no gracias|paso)(?: gracias)?$/.test(turnoSimple(texto));
+export const terminaConsulta = (texto: string) => /^(?:ya no estoy buscando(?: nada)?|no quiero (?:seguir|comprar nada|ver mas opciones)|no me (?:interesa|interesan) (?:nada|mas opciones)|dej(?:a|alo|emoslo) (?:eso|asi))(?: gracias)?$/.test(turnoSimple(texto));
+
+export const CIERRE_DOBLE_ALTERNATIVA = "¿Te queda mejor retirarla o prefieres que revisemos el envío?";
+
+export function orientarUsoComputadora(a: Articulo, texto: string): string | undefined {
+  if (a.categoria !== "Computadoras" || esArticuloDemo(a) || !disponibleArticulo(a)) return;
+  const t = turnoSimple(texto);
+  if (/^(?:(?:la (?:quiero|busco) )?para (?:mi )?(?:trabajo|trabajar|la oficina)|trabajo)$/.test(t)) {
+    return "Para documentos, correo y navegación, esa te puede servir. Puedes trabajar con tus archivos en la nube sin llenar el equipo. " + CIERRE_DOBLE_ALTERNATIVA;
+  }
+  if (/^(?:(?:la (?:quiero|busco) )?para (?:estudiar|estudio|la escuela|la universidad|el colegio|tareas)|estudio)$/.test(t)) {
+    return "Para tareas, documentos y clases en línea, te puede servir. " + CIERRE_DOBLE_ALTERNATIVA;
+  }
 }
 
 export const urlFotoCatalogo = (articuloId: string, fotoId: string) =>

@@ -39,6 +39,7 @@ export class Buzon {
   // Solo se retira una entrada al empezar su atención o borrar la conversación.
   private pendientes = new Map<string, Procesador>();
   private activo: { lote: Lote; ejecucion: Ejecucion; desde: number } | null = null;
+  private seguimientoActivo = false;
   /** Los mensajes entran de uno en uno: mientras se apunta uno en la base de datos, el siguiente espera. */
   entrada: Promise<unknown> = Promise.resolve();
   /** Cambia con cada reinicio: lo que estaba entrando en ese momento ya no cuenta. */
@@ -145,7 +146,7 @@ export class Buzon {
 
   /** Un turno por chat listo. Quien todavía escribe conserva su sitio sin bloquear al resto. */
   private atenderSiguiente(): void {
-    if (this.activo) return;
+    if (this.activo || this.seguimientoActivo) return;
     for (const [telefono, procesar] of this.pendientes) {
       const hilo = this.hilos.get(telefono);
       if (!hilo || hilo.temporizador !== undefined) continue;
@@ -157,6 +158,16 @@ export class Buzon {
       avisarCambio("cola");
       void this.ejecutar(lote, ejecucion, hilo, procesar);
       return;
+    }
+  }
+
+  async cuandoLibre(tarea: () => Promise<void>): Promise<void> {
+    if (this.activo || this.seguimientoActivo || this.pendientes.size) return;
+    this.seguimientoActivo = true;
+    try { await tarea(); }
+    finally {
+      this.seguimientoActivo = false;
+      this.atenderSiguiente();
     }
   }
 

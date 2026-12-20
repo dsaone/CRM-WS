@@ -13,9 +13,51 @@ import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnv
 import { detectarComprobantes } from "./comprobantes";
 import { avisosRenovaciones, guardarVigencia, listarRenovaciones } from "./renovaciones-db";
 import { estadoRenovacion, fechaValida } from "./renovaciones";
+import { ejecutarSeguimiento, listarSeguimientos, programarSeguimientos } from "./seguimiento-db";
+import { ESPERA_SEGUIMIENTO, VENTANA_SEGUIMIENTO } from "./seguimiento";
+import * as whatsapp from "./whatsapp";
 import { GET as apiVentas } from "@/app/api/ventas/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it("espera 12 horas, programa un envío por contacto y cancela si responde antes de enviar", async () => {
+  const ahora = Date.now();
+  const ts = ahora - ESPERA_SEGUIMIENTO - 2000;
+  const a = await guardarArticulo({ sku: randomUUID(), nombre: "ASUS para trabajo", categoria: "Computadoras",
+    descripcion: "", precio: 10000, visible: true });
+  await registrarMovimiento({ id: randomUUID(), articuloId: a.id, tipo: "entrada", cantidad: 1, unitario: 300 });
+  async function prospecto(telefono: string, mensajeEn: number) {
+    const lead = crearLead({ telefono, perfilId: "seguimiento", perfilNombre: "Tienda", nombre: "Ana Prueba", origen: "whatsapp" });
+    await guardarMutaciones([{ t: "lead", lead },
+      { t: "mensaje", leadId: lead.id, mensaje: { id: "c-" + telefono, de: "cliente", texto: "Es para trabajo", ts: mensajeEn } },
+      { t: "mensaje", leadId: lead.id, mensaje: { id: "r-" + telefono, de: "agente", texto: "La computadora está disponible.", ts: mensajeEn + 1000, entrega: "enviado" } },
+    ]);
+    const id = await abrirOportunidad(lead.id, a.id);
+    await registrarOfertaEnviada(id, a.precio);
+    return { lead, id };
+  }
+  const primero = await prospecto("18095550125", ts);
+  const segundo = await prospecto("18095550126", ts);
+  const viejo = await prospecto("18095550127", ahora - VENTANA_SEGUIMIENTO - 1000);
+  expect((await listarSeguimientos(ahora - 10000)).some(f => f.id === primero.id)).toBe(false);
+  expect((await listarSeguimientos(ahora)).find(f => f.id === primero.id)?.borrador).toContain("para el trabajo");
+  const r = await programarSeguimientos([{ id: primero.id },{ id: segundo.id },{ id: viejo.id }], "Hola {nombre}. ¿Seguimos con {articulo}?", ahora);
+  expect(r).toEqual({ programados: 2, omitidos: [viejo.id] });
+  const programados = (await listarSeguimientos(ahora)).filter(f => f.estado === "programado");
+  const demora = (programados.find(f => f.id === segundo.id)?.programadoEn ?? 0) - ahora;
+  expect(demora).toBeGreaterThanOrEqual(120000);
+  expect(demora).toBeLessThanOrEqual(180000);
+  await guardarMutaciones([{ t: "mensaje", leadId: primero.lead.id, mensaje: { id: "nueva-respuesta", de: "cliente", texto: "Ya puedo comprar", ts: ahora } }]);
+  const envio = vi.spyOn(whatsapp, "enviarTexto").mockResolvedValue("wamid.seguimiento");
+  try {
+    await ejecutarSeguimiento(ahora);
+    expect(envio).not.toHaveBeenCalled();
+    expect((await listarSeguimientos(ahora)).some(f => f.id === primero.id)).toBe(false);
+    expect((await oportunidades()).find(o => o.id === primero.id)?.etapa).toBe("oferta");
+    await ejecutarSeguimiento(ahora + demora);
+    expect(envio).toHaveBeenCalledExactlyOnceWith(segundo.lead.telefono, "Hola Ana. ¿Seguimos con ASUS para trabajo?");
+  } finally { envio.mockRestore(); }
+}, 30000);
 
 it("reconoce fotos de comprobantes por caption, descripción visual o mensaje contiguo, sin asumir que cualquier foto sea un pago", () => {
   const base = { id: "img", de: "cliente" as const, ts: 2000, adjunto: { id: "foto", mime: "image/jpeg" } };
@@ -118,7 +160,7 @@ it("contesta en tono comercial con el equipo correcto, precio y una pregunta ori
   const a = { id: "p", sku: "CP-01", nombre: "ASUS VivoBook E203M", categoria: "Computadoras", descripcion: "",
     precio: 692000, visible: true, fotoId: null, stock: 1, especificaciones: { ram: "4 GB", almacenamiento: "64 GB eMMC" } };
   const boton = consultaDeArticulo(a);
-  expect(respuestaConsultaDeArticulo(a, boton)).toContain("Esta unidad trae 4 GB de RAM y 64 GB eMMC de almacenamiento.");
+  expect(respuestaConsultaDeArticulo(a, boton)).not.toMatch(/RAM|eMMC|almacenamiento/);
   expect(respuestaConsultaDeArticulo(a, boton)).toContain("¿La buscas para estudiar, trabajar o para otro uso?");
   expect(respuestaConsultaDeArticulo(a, boton)).not.toContain(a.sku);
   expect(respuestaConsultaDeArticulo({ ...a, stock: 0 }, boton)).toContain("se nos agotó");

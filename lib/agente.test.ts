@@ -6,7 +6,8 @@ import { CONFIG_AGENTE_POR_DEFECTO, FRASES_POR_DEFECTO, type ConfigAgente } from
 import { crearLead, lugarDeZona, verHuecos } from "./negocio";
 import { PRESET_CLINICA } from "./presets/clinica";
 import { NOMBRE_MEDANA, PROMPT_TIENDA } from "./prompt-tienda";
-import type { Lead, ReglasAgenda } from "./tipos";
+import { consultaDeArticulo, type Articulo } from "./tienda";
+import type { Lead, Mensaje, ReglasAgenda } from "./tipos";
 
 // Lunes 2 nov 2026, 10:00 en Madrid: fecha fija para las pruebas.
 const AHORA = new Date("2026-11-02T09:00:00Z");
@@ -56,6 +57,30 @@ const entrada = (l: Lead, m: MockLanguageModelV4) => ({
 });
 
 describe("atención y traspaso de tienda", () => {
+  it("orienta la compra de la ASUS sin repetir preguntas y ofrece otra opción una sola vez", async () => {
+    const a: Articulo = { id: "asus", sku: "CP-01", nombre: "ASUS VivoBook E203E", categoria: "Computadoras",
+      precio: 692000, stock: 1, descripcion: "", fotoId: null, especificaciones: { ram: "4 GB", almacenamiento: "32 GB" } };
+    const b: Articulo = { ...a, id: "alternativa", sku: "CP-02", nombre: "Lenovo ThinkPad", precio: 800000 };
+    const m = modelo(texto("El modelo no debe responder estos turnos."));
+    const mensajes: Mensaje[] = [];
+    const turno = async (texto: string, skuConsultado?: string) => {
+      mensajes.push({ id: String(mensajes.length), de: "cliente", texto, ts: mensajes.length });
+      const r = await ejecutarAgente({ ...entrada(lead({ mensajes: [...mensajes] }), m), instrucciones: PROMPT_TIENDA, tienda: [a,b], skuConsultado });
+      mensajes.push({ id: String(mensajes.length), de: "agente", texto: r.texto, ts: mensajes.length });
+      return r;
+    };
+    const saludo = await turno(consultaDeArticulo(a), a.sku);
+    expect(saludo.texto).toContain("RD$6,920");
+    expect(saludo.texto).not.toMatch(/RAM|almacenamiento/);
+    const trabajo = await turno("para trabajo");
+    expect(trabajo.texto).toContain("archivos en la nube");
+    expect(trabajo.texto).toContain("¿Te queda mejor retirarla o prefieres que revisemos el envío?");
+    expect(trabajo.texto).not.toMatch(/RAM|Office|tipo de trabajo|estudiar/);
+    expect((await turno("no me interesa")).texto).toContain(b.nombre);
+    expect((await turno("no, gracias")).texto).toBe("Entendido. Gracias por escribirnos.");
+    expect(m.doGenerateCalls).toHaveLength(0);
+  });
+
   const turno = (peticion: string, m: MockLanguageModelV4) => ({
     ...entrada(lead({ mensajes: [{ id: "1", de: "cliente", texto: peticion, ts: 1 }] }), m),
     instrucciones: PROMPT_TIENDA,

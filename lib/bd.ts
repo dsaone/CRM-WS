@@ -212,9 +212,18 @@ const ESQUEMA = [
     CHECK (vencimiento >= activacion)
   )`,
   "CREATE INDEX IF NOT EXISTS renovaciones_por_vencimiento ON renovaciones_crm(vencimiento)",
+  `CREATE TABLE IF NOT EXISTS seguimientos_crm (
+    oportunidad_id text NOT NULL REFERENCES oportunidades_crm(id) ON DELETE CASCADE,
+    lead_id text NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    cliente_msg text NOT NULL, respuesta_msg text NOT NULL, etapa text NOT NULL, texto text NOT NULL,
+    programado_en bigint NOT NULL, separacion_ms integer NOT NULL CHECK (separacion_ms BETWEEN 120000 AND 180000),
+    estado text NOT NULL CHECK (estado IN ('programado','enviando','enviado','cancelado','incierto')),
+    inicio_en bigint, PRIMARY KEY (lead_id,cliente_msg)
+  )`,
+  "CREATE INDEX IF NOT EXISTS seguimientos_por_hora ON seguimientos_crm(estado,programado_en)",
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm", "pedidos_crm", "renovaciones_crm"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm", "pedidos_crm", "renovaciones_crm", "seguimientos_crm"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
