@@ -22,7 +22,7 @@ type Config = Record<CanalMultimedia, AjusteMultimedia> & {
 const defecto = (modelo: string): AjusteMultimedia => ({ activo: false, modelo, origen: "general" });
 
 export function leerMultimedia(): Config {
-  const d: Config = { imagen: defecto(""), audio: defecto("openai/whisper-1"), voz: { activo: false, modelo: "", voz: "" }, catalogo: { modelo: "", web: true } };
+  const d: Config = { imagen: defecto(""), audio: defecto("openai/whisper-1"), voz: { activo: false, modelo: "", voz: "" }, catalogo: { modelo: "google/gemini-2.5-flash-lite", web: true } };
   try {
     const guardado = JSON.parse(Buffer.from(process.env.CRM_MULTIMEDIA ?? "", "base64url").toString("utf8"));
     return { imagen: { ...d.imagen, ...guardado.imagen }, audio: { ...d.audio, ...guardado.audio }, voz: { ...d.voz, ...guardado.voz }, catalogo: { ...d.catalogo, ...guardado.catalogo } };

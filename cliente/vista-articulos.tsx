@@ -85,6 +85,8 @@ export function VistaArticulos() {
   const [buscando, setBuscando] = useState(false);
   const [fuentes, setFuentes] = useState<{ url: string; titulo: string }[]>([]);
   const [sugerencia, setSugerencia] = useState("");
+  const [variantes, setVariantes] = useState<Record<string, string[]>>({});
+  const [descripcionSugerida, setDescripcionSugerida] = useState("");
   const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => { if (editor) formulario.current?.querySelector<HTMLInputElement>("input")?.focus(); }, [editor]);
   const refrescar = useCallback(async () => setDatos(await leerJSON(await fetch("/api/articulos", { cache: "no-store" }))), []);
@@ -92,12 +94,18 @@ export function VistaArticulos() {
 
   function editar(e: Editor | null) {
     setError("");
-    setFuentes([]);
-    setSugerencia("");
+    limpiarSugerencias();
     setTipo(e?.articulo?.tipoCatalogo ?? "producto");
     setCategoria(e?.tipo === "articulo" ? e.articulo?.categoria ?? "" : "");
     setGaleria(e?.tipo === "articulo" ? e.articulo?.fotosIds ?? [] : []);
     setEditor(e);
+  }
+
+  function limpiarSugerencias() {
+    setFuentes([]);
+    setSugerencia("");
+    setVariantes({});
+    setDescripcionSugerida("");
   }
 
   function especificaciones(form: FormData) {
@@ -115,8 +123,7 @@ export function VistaArticulos() {
     if (!nombre || !categoria) { setError("Escribe el nombre y elige una categoría."); return; }
     setBuscando(true);
     setError("");
-    setSugerencia("");
-    setFuentes([]);
+    limpiarSugerencias();
     try {
       const d = await leerJSON(await fetch("/api/articulos/autocompletar", { method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -133,7 +140,12 @@ export function VistaArticulos() {
           !input.value.trim() && typeof v === "string") input.value = v;
       }
       setFuentes(d.fuentes ?? []);
-      setSugerencia("Revisa los datos sugeridos y completa la variante, el color y el estado cuando correspondan.");
+      setVariantes(d.variantes ?? {});
+      const descripcion = el.elements.namedItem("descripcion");
+      if (descripcion instanceof HTMLTextAreaElement && d.descripcion && descripcion.value !== d.descripcion) {
+        setDescripcionSugerida(d.descripcion);
+      }
+      setSugerencia("Revisa los datos sugeridos antes de guardar. El estado y el color son los de tu unidad.");
     } catch (e) {
       if (el.isConnected) setError(e instanceof Error ? e.message : "No se pudo completar la ficha.");
     } finally { setBuscando(false); }
@@ -205,13 +217,13 @@ export function VistaArticulos() {
         <h2 className="mb-4 text-base font-semibold">{editor.tipo === "articulo" ? (a ? "Editar artículo" : "Nuevo artículo") : (editor.tipo === "entrada" ? "Entrada de stock" : "Registrar venta")}</h2>
         {editor.tipo === "articulo" ? <>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Campo nombre="Nombre"><input name="nombre" className={CAMPO} required maxLength={100} defaultValue={a?.nombre} /></Campo>
+            <Campo nombre="Nombre"><input name="nombre" className={CAMPO} required maxLength={100} defaultValue={a?.nombre} onChange={limpiarSugerencias} /></Campo>
             <Campo nombre="Código (SKU)"><input name="sku" className={CAMPO} required maxLength={48} defaultValue={a?.sku} /></Campo>
             <Campo nombre="Tipo de artículo"><select name="tipoCatalogo" className={CAMPO} value={tipo} onChange={e => {
-              setTipo(e.target.value as TipoCatalogo); setCategoria(""); setFuentes([]); setSugerencia("");
+              setTipo(e.target.value as TipoCatalogo); setCategoria(""); limpiarSugerencias();
             }}><option value="producto">Producto</option><option value="servicio">Servicio</option></select></Campo>
             <Campo nombre="Categoría"><select name="categoria" className={CAMPO} required value={categoria} onChange={e => {
-              setCategoria(e.target.value); setFuentes([]); setSugerencia("");
+              setCategoria(e.target.value); limpiarSugerencias();
             }}>
               <option value="">Selecciona una categoría</option>
               {categoria && !categoriasCatalogo[tipo].some(c => c === categoria) && <option value={categoria}>{categoria}</option>}
@@ -234,13 +246,37 @@ export function VistaArticulos() {
                 {buscando ? "Preparando ficha…" : tipo === "producto" ? "Buscar y completar" : "Completar ficha"}
               </button>
               {sugerencia && <p role="status" className="text-xs text-secundario">{sugerencia}</p>}
+              {!!Object.keys(variantes).length && <fieldset className="rounded-lg border border-linea p-3">
+                <legend className="px-1 text-sm font-medium">Variantes encontradas</legend>
+                <p className="mb-2 text-xs text-secundario">Elige los valores que coincidan con tu unidad. Las opciones pueden pertenecer a configuraciones distintas.</p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {Object.entries(variantes).map(([k, opciones]) => <Campo nombre={"Variante de " + camposDeCategoria(categoria)[k]} key={k}>
+                    <select className={CAMPO} defaultValue="" onChange={e => {
+                      const campo = formulario.current?.elements.namedItem("ficha-" + k);
+                      if (campo instanceof HTMLInputElement && e.target.value) campo.value = e.target.value;
+                    }}>
+                      <option value="">Elige una opción</option>
+                      {opciones.map(valor => <option key={valor}>{valor}</option>)}
+                    </select>
+                  </Campo>)}
+                </div>
+              </fieldset>}
               {!!fuentes.length && <ul className="space-y-1 text-xs">{fuentes.map(f => <li key={f.url}>
                 <a href={f.url} target="_blank" rel="noopener noreferrer" className="break-words underline">{f.titulo}</a>
               </li>)}</ul>}
             </div>
             <div className="sm:col-span-2"><Campo nombre="Descripción y especificaciones">
               <textarea name="descripcion" className={CAMPO} rows={3} maxLength={2000} defaultValue={a?.descripcion} placeholder="Memoria RAM, almacenamiento y usos recomendados" />
-            </Campo></div>
+            </Campo>
+              {descripcionSugerida && <div className="mt-2 space-y-2 rounded-lg border border-linea p-3">
+                <p className="text-sm">{descripcionSugerida}</p>
+                <button type="button" className={BOTON} onClick={() => {
+                  const campo = formulario.current?.elements.namedItem("descripcion");
+                  if (campo instanceof HTMLTextAreaElement) campo.value = descripcionSugerida;
+                  setDescripcionSugerida("");
+                }}>Usar descripción sugerida</button>
+              </div>}
+            </div>
             <div className="sm:col-span-2">
               <Campo nombre={"Fotos del artículo · " + galeria.length + " de " + MAX_FOTOS_ARTICULO}>
                 <input type="file" accept="image/jpeg,image/png,image/webp" multiple className={CAMPO}

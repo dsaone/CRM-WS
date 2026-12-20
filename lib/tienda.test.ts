@@ -34,7 +34,8 @@ it("pide fuentes y devuelve una ficha revisable sin rellenar color, estado ni va
     annotations: [{ type: "url_citation", url: "https://fabricante.example/ficha", title: "Ficha técnica" }],
   }] }] }))
     .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify({
-      descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas", ram: "", color: "Negro", estado: "Nuevo" },
+      descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas", ram: "8 GB", color: "Negro", estado: "Nuevo" },
+      variantes: { ram: ["8 GB", "16 GB", " 8 GB "], color: ["Negro", "Gris"] },
     }) } }] }));
   vi.stubGlobal("fetch", fetchFalso);
   const resultado = await completarFicha(new Request("https://tienda.test/api/articulos/autocompletar", {
@@ -43,7 +44,7 @@ it("pide fuentes y devuelve una ficha revisable sin rellenar color, estado ni va
   }));
   expect(resultado.status).toBe(200);
   expect(await resultado.json()).toEqual({
-    descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas" },
+    descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas" }, variantes: { ram: ["8 GB", "16 GB"] },
     fuentes: [{ url: "https://fabricante.example/ficha", titulo: "Ficha técnica" }],
   });
   expect(fetchFalso.mock.calls.map(([url]) => url)).toEqual([
