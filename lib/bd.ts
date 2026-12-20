@@ -182,9 +182,25 @@ const ESQUEMA = [
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS instrucciones jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS pagos jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS revision_pagos integer NOT NULL DEFAULT 0",
+  `CREATE TABLE IF NOT EXISTS oportunidades_crm (
+    id text PRIMARY KEY, lead_id text NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+    articulo_id text REFERENCES articulos_crm(id),
+    etapa text NOT NULL CHECK (etapa IN ('nueva','interes','oferta','pago','cerrada')),
+    importe bigint CHECK (importe >= 0), resultado text CHECK (resultado IN ('ganada','perdida')),
+    motivo text, pago_confirmado_en bigint, actualizado_en bigint NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS oportunidad_abierta_por_articulo
+    ON oportunidades_crm (lead_id, (COALESCE(articulo_id, ''))) WHERE etapa <> 'cerrada'`,
+  `CREATE TABLE IF NOT EXISTS comprobantes_crm (
+    oportunidad_id text NOT NULL REFERENCES oportunidades_crm(id) ON DELETE CASCADE,
+    lead_id text NOT NULL, mensaje_id text NOT NULL,
+    referencia text NOT NULL DEFAULT '', registrado_en bigint NOT NULL,
+    PRIMARY KEY (lead_id, mensaje_id),
+    FOREIGN KEY (lead_id, mensaje_id) REFERENCES mensajes(lead_id, id) ON DELETE CASCADE
+  )`,
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];

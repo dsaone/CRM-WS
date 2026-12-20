@@ -84,6 +84,7 @@ export interface SalidaAgente {
   persona?: string;
   mostrarArticulos?: string[];
   consultaPago?: ConsultaPago;
+  ofertaArticulo?: { id: string; importe: number };
 }
 
 /** Un nombre de perfil de WhatsApp lo elige el cliente: no puede colar instrucciones. */
@@ -555,7 +556,8 @@ export async function ejecutarAgente(entrada: EntradaAgente): Promise<SalidaAgen
   if (!obligado && sku) {
     const articulo = entrada.tienda?.find(a => coincideSku(a, sku));
     const texto = articulo && respuestaConsultaDeArticulo(articulo, pendiente);
-    if (texto) return { texto, mutaciones: [], eventos: [] };
+    if (texto && articulo) return { texto, mutaciones: [], eventos: [],
+      ...(!esArticuloDemo(articulo) && disponibleArticulo(articulo) ? { ofertaArticulo: { id: articulo.id, importe: articulo.precio } } : {}) };
   }
   if (!obligado && entrada.pagos && entrada.textoParaPago) {
     const articulo = sku && entrada.tienda?.find(a => coincideSku(a, sku));

@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Menu, MessageCircle, Package, Search, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
+import { CalendarDays, ExternalLink, Menu, MessageCircle, Package, Search, ShoppingBag, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
@@ -26,6 +26,7 @@ import { VistaAgenda } from "./vista-agenda";
 import { VistaConfiguracion } from "./vista-configuracion";
 import { VistaChats } from "./vista-chats";
 import { VistaArticulos } from "./vista-articulos";
+import { VistaVentas } from "./vista-ventas";
 import { VistaHoy } from "./vista-hoy";
 import { VistaLeads } from "./vista-leads";
 
@@ -249,6 +250,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   const secciones: (SeccionPaleta & { Icono: typeof Users })[] = [
     { id: "hoy", nombre: "Hoy", Icono: Sun },
     { id: "chats", nombre: "Chats", Icono: MessageCircle },
+    { id: "ventas", nombre: "Ventas", Icono: ShoppingBag },
     { id: "articulos", nombre: "Artículos", Icono: Package },
     { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
@@ -349,7 +351,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   const [silencio, setSilencio] = useSilencio();
   // Hoy, Agenda y Ajustes comparten una columna centrada; Clientes usa todo el ancho para el tablero.
-  const columna = ["clientes", "chats", "articulos"].includes(vista) ? "" : COLUMNA;
+  const columna = ["clientes", "chats", "articulos", "ventas"].includes(vista) ? "" : COLUMNA;
   const [ranura, setRanura] = useState<HTMLDivElement | null>(null);
   const logo = cfg.negocio.logoUrl;
 
@@ -565,6 +567,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
             {vistaDeLeads}
             {lista && vista === "chats" && <VistaChats bd={bd} lead={lead} refrescar={refrescar} />}
             {vista === "articulos" && <VistaArticulos />}
+            {vista === "ventas" && <VistaVentas leads={bd.leads} />}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}
           </div>

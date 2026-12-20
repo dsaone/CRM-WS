@@ -7,10 +7,55 @@ import { crearLead } from "./negocio";
 import { abrir, guardarMutaciones } from "./bd";
 import { analizarImagen, modelosMultimedia, vistaMultimedia } from "./multimedia-ia";
 import { prepararArchivo, urlFotoArticulo } from "./archivos-crm";
-import { buscarArticulos, consultaDeArticulo, detalleArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
+import { buscarArticulos, consultaDeArticulo, detalleArticulo, respuestaConsultaDeArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
 import { articuloVisible, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
+import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnviada } from "./ventas-db";
+import { GET as apiVentas } from "@/app/api/ventas/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it("vincula oportunidades por artículo y exige revisión humana antes de cerrar ganada", async () => {
+  const lead = crearLead({ telefono: "18095550116", perfilId: "ventas", perfilNombre: "Tienda", nombre: "Cliente de prueba", origen: "whatsapp" });
+  const texto = { id: "pago-1", de: "cliente" as const, texto: "Adjunto el comprobante", ts: 1000 };
+  await guardarMutaciones([{ t: "lead", lead }, { t: "mensaje", leadId: lead.id, mensaje: texto }]);
+  const foto = prepararArchivo(Buffer.from("89504e470d0a1a0a00", "hex"), "image/png")!;
+  await guardarArchivoChat(lead.id, texto.id, foto);
+  const base = { nombre: "ASUS VivoBook E203M", categoria: "Computadoras", descripcion: "", precio: 692000, visible: true };
+  const a = await guardarArticulo({ ...base, sku: randomUUID() });
+  const b = await guardarArticulo({ ...base, sku: randomUUID(), nombre: "Otro equipo" });
+  const nueva = await abrirOportunidad(lead.id, null);
+  const [id, mismo] = await Promise.all([abrirOportunidad(lead.id, a.id, true), abrirOportunidad(lead.id, a.id, true)]);
+  expect(id).toBe(nueva);
+  expect(mismo).toBe(id);
+  const otro = await abrirOportunidad(lead.id, b.id);
+  expect(otro).not.toBe(id);
+  expect((await oportunidades()).find(o => o.id === id)).toMatchObject({ articulo: a.nombre, etapa: "interes" });
+  await registrarOfertaEnviada(id, a.precio);
+  await cambiarOportunidad({ accion: "avanzar", id, etapa: "pago" });
+  await expect(cambiarOportunidad({ accion: "confirmar", id })).rejects.toThrow("comprobante");
+  const fotos = await (await apiVentas(new Request("https://tienda.test/api/ventas?comprobantes=" + id))).json();
+  expect(fotos[0]).toMatchObject({ mensajeId: texto.id });
+  const comprobante = { accion: "comprobante" as const, id, mensajeId: texto.id, referencia: "Referencia de prueba" };
+  await Promise.all([cambiarOportunidad(comprobante), cambiarOportunidad(comprobante)]);
+  const pendiente = (await oportunidades()).find(o => o.id === id)!;
+  expect(pendiente).toMatchObject({ etapa: "pago", resultado: null, pagoConfirmadoEn: null });
+  expect(pendiente.comprobantes).toHaveLength(1);
+  await cambiarOportunidad({ accion: "avanzar", id: otro, etapa: "pago", importe: b.precio });
+  await expect(cambiarOportunidad({ ...comprobante, id: otro })).rejects.toThrow("otra oportunidad");
+  await Promise.all([cambiarOportunidad({ accion: "confirmar", id }), cambiarOportunidad({ accion: "confirmar", id })]);
+  expect((await oportunidades()).find(o => o.id === id)).toMatchObject({ etapa: "cerrada", resultado: "ganada", pagoConfirmadoEn: expect.any(Number) });
+  expect((await articuloVisible(a.id))?.stock).toBe(0);
+}, 20000);
+
+it("contesta en tono comercial con el equipo correcto, precio y una pregunta orientada al uso", () => {
+  const a = { id: "p", sku: "CP-01", nombre: "ASUS VivoBook E203M", categoria: "Computadoras", descripcion: "",
+    precio: 692000, visible: true, fotoId: null, stock: 1, especificaciones: { ram: "4 GB", almacenamiento: "64 GB eMMC" } };
+  const boton = consultaDeArticulo(a);
+  expect(respuestaConsultaDeArticulo(a, boton)).toContain("Esta unidad trae 4 GB de RAM y 64 GB eMMC de almacenamiento.");
+  expect(respuestaConsultaDeArticulo(a, boton)).toContain("¿La buscas para estudiar, trabajar o para otro uso?");
+  expect(respuestaConsultaDeArticulo(a, boton)).not.toContain(a.sku);
+  expect(respuestaConsultaDeArticulo({ ...a, stock: 0 }, boton)).toContain("se nos agotó");
+});
 
 it("guarda color y estado de computadoras y permite consultar servicios sin stock", async () => {
   const base = { nombre: "Equipo de prueba", descripcion: "", precio: 10000, visible: true };

@@ -56,14 +56,18 @@ export function coincideSku(a: Pick<Articulo, "sku">, sku: string): boolean {
 export function respuestaConsultaDeArticulo(a: Articulo, texto: string): string | undefined {
   const reducir = (s: string) => s.replace(/\s+/g, " ").trim();
   if (reducir(texto) !== reducir(consultaDeArticulo(a))) return;
-  const ficha = a.nombre + " (SKU " + a.sku + ")";
+  const ficha = a.nombre;
   if (esArticuloDemo(a)) {
-    return ficha + " figura a " + importeTienda(a.precio) + " con " + a.stock + " unidades simuladas. Es un producto de demostración.";
+    return ficha + " (SKU " + a.sku + ") figura a " + importeTienda(a.precio) + " con " + a.stock + " unidades simuladas. Es un producto de demostración.";
   }
-  if (a.tipoCatalogo === "servicio") return ficha + " figura a " + importeTienda(a.precio) + ". ¿Qué te gustaría saber del servicio?";
-  return a.stock > 0
-    ? ficha + " está en stock por " + importeTienda(a.precio) + ". ¿Qué te gustaría saber del artículo?"
-    : ficha + " está agotado. ¿Quieres que te ayude a buscar una alternativa?";
+  if (a.tipoCatalogo === "servicio") return `¡Hola! El servicio de ${ficha} cuesta ${importeTienda(a.precio)}. ¿Quieres que te cuente qué incluye?`;
+  if (!disponibleArticulo(a)) return `¡Hola! La ${ficha} se nos agotó por ahora. ¿Quieres que te muestre una opción parecida?`;
+  const consulta = a.categoria === "Computadoras" ? "¿La buscas para estudiar, trabajar o para otro uso?"
+    : a.categoria === "Celulares" ? "¿Qué te importa más en el celular: cámara, batería o almacenamiento?"
+    : a.categoria === "Accesorios" ? "¿Con qué equipo lo quieres usar?" : "¿Quieres que te cuente más o prefieres coordinar la compra?";
+  const datos = a.especificaciones;
+  const detalle = [datos?.ram && `${datos.ram} de RAM`, datos?.almacenamiento && `${datos.almacenamiento} de almacenamiento`].filter(Boolean).join(" y ");
+  return `¡Hola! Tenemos disponible ${ficha} por ${importeTienda(a.precio)}.${detalle ? ` Esta unidad trae ${detalle}.` : ""}\n\n${consulta}`;
 }
 
 export const urlFotoCatalogo = (articuloId: string, fotoId: string) =>

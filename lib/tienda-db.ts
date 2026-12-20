@@ -26,6 +26,11 @@ export async function articuloVisible(id: string): Promise<Articulo | null> {
   return f ? articulo(f) : null;
 }
 
+export async function articuloVisiblePorSku(sku: string): Promise<Articulo | null> {
+  const [f] = await (await abrir()).filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE sku=$1 AND visible", [sku]);
+  return f ? articulo(f) : null;
+}
+
 export async function leerFotoVisible(articuloId: string, fotoId: string): Promise<Foto | null> {
   const [f] = await (await abrir()).filas<Foto>(
     `SELECT f.mime, encode(f.contenido,'base64') AS datos

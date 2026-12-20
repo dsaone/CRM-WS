@@ -67,7 +67,10 @@ vi.mock("./whatsapp", async (original) => ({
 
 vi.mock("./aviso", () => ({ avisarComercial: vi.fn(async () => undefined) }));
 vi.mock("./medios-entrada", () => ({ recibirArchivo: vi.fn(async () => null) }));
-vi.mock("./tienda-db", () => ({ catalogoTienda: vi.fn(async () => []), guardarArchivoChat: vi.fn(async () => {}) }));
+vi.mock("./tienda-db", () => ({
+  catalogoTienda: vi.fn(async () => []), articuloVisiblePorSku: vi.fn(async () => null), guardarArchivoChat: vi.fn(async () => {}),
+}));
+vi.mock("./ventas-db", () => ({ abrirOportunidad: vi.fn(async () => "op-1"), registrarOfertaEnviada: vi.fn(async () => {}) }));
 vi.mock("./voz-openrouter", () => ({ generarVoz: vi.fn() }));
 vi.mock("./actividad-waha", async original => ({
   ...(await original<typeof import("./actividad-waha")>()),
@@ -97,7 +100,8 @@ const { transcribir } = await import("./transcripcion");
 const { enviarVoz, enviarImagen } = await import("./actividad-waha");
 const { leerAjustesPagos } = await import("./bd");
 const { generarVoz } = await import("./voz-openrouter");
-const { guardarArchivoChat } = await import("./tienda-db");
+const { articuloVisiblePorSku, guardarArchivoChat } = await import("./tienda-db");
+const { abrirOportunidad, registrarOfertaEnviada } = await import("./ventas-db");
 
 // ---- Escenario ----
 
@@ -176,6 +180,19 @@ afterEach(() => {
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it.each([true,false])("vincula el SKU y avanza a oferta solo si WhatsApp confirma el envío (%s)", async enviado => {
+    existente();
+    const articulo = { id: "equipo-1", sku: "CP-01", nombre: "ASUS VivoBook", categoria: "Computadoras",
+      descripcion: "", precio: 692000, stock: 1, fotoId: null };
+    vi.mocked(articuloVisiblePorSku).mockResolvedValueOnce(articulo);
+    vi.mocked(ejecutarAgente).mockResolvedValueOnce(respuesta("Tenemos la ASUS.", [], { ofertaArticulo: { id: articulo.id, importe: articulo.precio } }));
+    if (!enviado) vi.mocked(enviarTexto).mockRejectedValueOnce(new Error("Envío incierto"));
+    await procesar(lote("Hola, me interesa ASUS VivoBook.\nSKU del catálogo: CP-01"));
+    expect(abrirOportunidad).toHaveBeenCalledWith(LEAD_ID, articulo.id, true);
+    if (enviado) expect(registrarOfertaEnviada).toHaveBeenCalledWith("op-1", articulo.precio);
+    else expect(registrarOfertaEnviada).not.toHaveBeenCalled();
+  });
+
   it.each([true, false])("entrega los datos de PayPal en un solo mensaje (imagen: %s)", async conImagen => {
     existente();
     const ajustes = { revision: 1, pagos: {

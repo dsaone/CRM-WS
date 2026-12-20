@@ -1,0 +1,113 @@
+import { randomUUID } from "node:crypto";
+import { abrir } from "./bd";
+import type { EtapaVenta, Oportunidad } from "./ventas";
+
+export class ErrorVenta extends Error {}
+type Fila = { id: string; lead_id: string; articulo_id: string | null; etapa: EtapaVenta; importe: number | null; resultado: Oportunidad["resultado"] };
+
+export async function oportunidades(): Promise<Oportunidad[]> {
+  const bd = await abrir();
+  const [filas, adjuntos] = await Promise.all([
+    bd.filas<Omit<Oportunidad, "comprobantes">>(`SELECT o.id, o.lead_id AS "leadId", l.nombre AS cliente,
+      CASE WHEN l.estado='persona' THEN 'equipo' ELSE 'asistente' END AS responsable,
+      o.articulo_id AS "articuloId", a.nombre AS articulo, a.sku, o.etapa, o.importe, o.resultado, o.motivo,
+      o.pago_confirmado_en AS "pagoConfirmadoEn", o.actualizado_en AS "actualizadoEn"
+      FROM oportunidades_crm o JOIN leads l ON l.id=o.lead_id LEFT JOIN articulos_crm a ON a.id=o.articulo_id
+      ORDER BY o.actualizado_en DESC, o.id`),
+    bd.filas<Oportunidad["comprobantes"][number] & { id: string }>(`SELECT r.oportunidad_id AS id,
+      r.mensaje_id AS "mensajeId", m.adjunto->>'id' AS "archivoId", m.ts, r.referencia
+      FROM comprobantes_crm r JOIN mensajes m ON m.lead_id=r.lead_id AND m.id=r.mensaje_id
+      ORDER BY r.registrado_en DESC`),
+  ]);
+  const porVenta = new Map<string, Oportunidad["comprobantes"]>();
+  for (const { id, ...a } of adjuntos) {
+    const lista = porVenta.get(id) ?? [];
+    lista.push(a);
+    porVenta.set(id, lista);
+  }
+  return filas.map(o => ({ ...o, comprobantes: porVenta.get(o.id) ?? [] }));
+}
+
+export async function abrirOportunidad(leadId: string, articuloId: string | null, soloVisible = false): Promise<string> {
+  const bd = await abrir();
+  return bd.transaccion(async c => {
+    const [lead] = await c.filas<{ id: string }>("SELECT id FROM leads WHERE id=$1 AND estado<>'spam' AND origen<>'prueba' FOR UPDATE", [leadId]);
+    if (!lead) throw new ErrorVenta("El contacto no está disponible para ventas.");
+    const [actual] = await c.filas<Fila>("SELECT id FROM oportunidades_crm WHERE lead_id=$1 AND articulo_id IS NOT DISTINCT FROM $2 AND etapa<>'cerrada'", [leadId, articuloId]);
+    if (actual) return actual.id;
+    if (articuloId && !(await c.filas("SELECT id FROM articulos_crm WHERE id=$1 AND (visible OR NOT $2::boolean)", [articuloId, soloVisible])).length) {
+      throw new ErrorVenta("El artículo ya no está disponible.");
+    }
+    if (articuloId && soloVisible) {
+      const [consulta] = await c.filas<{ id: string }>(`UPDATE oportunidades_crm
+        SET articulo_id=$2, etapa='interes', actualizado_en=$3
+        WHERE lead_id=$1 AND etapa='nueva' AND articulo_id IS NULL RETURNING id`, [leadId, articuloId, Date.now()]);
+      if (consulta) return consulta.id;
+    }
+    const id = randomUUID();
+    await c.ejecutar("INSERT INTO oportunidades_crm (id,lead_id,articulo_id,etapa,actualizado_en) VALUES ($1,$2,$3,$4,$5)", [
+      id, leadId, articuloId, articuloId ? "interes" : "nueva", Date.now(),
+    ]);
+    return id;
+  });
+}
+
+export async function registrarOfertaEnviada(id: string, importe: number) {
+  await (await abrir()).ejecutar(`UPDATE oportunidades_crm SET etapa='oferta', importe=$2, actualizado_en=$3
+    WHERE id=$1 AND etapa IN ('nueva','interes') AND articulo_id IS NOT NULL`, [id, importe, Date.now()]);
+}
+
+export type CambioVenta =
+  | { accion: "avanzar"; id: string; etapa: "nueva" | "interes" | "oferta" | "pago"; importe?: number }
+  | { accion: "vincular"; id: string; articuloId: string }
+  | { accion: "comprobante"; id: string; mensajeId: string; referencia: string }
+  | { accion: "confirmar"; id: string }
+  | { accion: "perder"; id: string; motivo: string };
+
+export async function cambiarOportunidad(d: CambioVenta) {
+  return (await abrir()).transaccion(async c => {
+    const [o] = await c.filas<Fila>("SELECT * FROM oportunidades_crm WHERE id=$1 FOR UPDATE", [d.id]);
+    if (!o) throw new ErrorVenta("La oportunidad ya no existe.");
+    if (d.accion === "confirmar" && o.resultado === "ganada") return;
+    if (o.etapa === "cerrada") throw new ErrorVenta("Esta oportunidad ya se cerró.");
+    const ahora = Date.now();
+
+    if (d.accion === "vincular") {
+      if (o.articulo_id) throw new ErrorVenta("La oportunidad ya tiene un artículo vinculado.");
+      const [a] = await c.filas("SELECT id FROM articulos_crm WHERE id=$1", [d.articuloId]);
+      if (!a) throw new ErrorVenta("El artículo no existe.");
+      await c.ejecutar("UPDATE oportunidades_crm SET articulo_id=$2, etapa='interes', actualizado_en=$3 WHERE id=$1", [o.id, d.articuloId, ahora]);
+    } else if (d.accion === "avanzar") {
+      if (d.etapa !== "nueva" && !o.articulo_id) throw new ErrorVenta("Vincula un artículo antes de avanzar.");
+      const importe = d.importe ?? o.importe;
+      if (["oferta","pago"].includes(d.etapa) && importe === null) throw new ErrorVenta("Indica el monto acordado.");
+      if (o.etapa === "pago" && (importe !== o.importe || d.etapa !== "pago") &&
+          (await c.filas("SELECT 1 FROM comprobantes_crm WHERE oportunidad_id=$1 LIMIT 1", [o.id])).length) {
+        throw new ErrorVenta("Ya hay un comprobante registrado. Conserva la etapa y el importe mientras revisas el pago.");
+      }
+      await c.ejecutar("UPDATE oportunidades_crm SET etapa=$2, importe=$3, actualizado_en=$4 WHERE id=$1", [o.id, d.etapa, importe, ahora]);
+    } else if (d.accion === "comprobante") {
+      if (o.etapa !== "pago") throw new ErrorVenta("Pasa la oportunidad a Pendiente de pago.");
+      if (!(await c.filas(`SELECT 1 FROM mensajes m JOIN archivos_crm f ON f.id=m.adjunto->>'id' AND f.lead_id=m.lead_id
+        WHERE m.lead_id=$1 AND m.id=$2 AND m.de='cliente' AND f.mime LIKE 'image/%'`, [o.lead_id, d.mensajeId])).length) {
+        throw new ErrorVenta("Selecciona una imagen recibida en el chat de este cliente.");
+      }
+      const insertados = await c.ejecutar(`INSERT INTO comprobantes_crm (oportunidad_id, lead_id, mensaje_id, referencia, registrado_en)
+        VALUES ($1,$2,$3,$4,$5) ON CONFLICT (lead_id,mensaje_id) DO NOTHING`, [o.id, o.lead_id, d.mensajeId, d.referencia, ahora]);
+      if (!insertados) {
+        const [previo] = await c.filas<{ oportunidad_id: string }>("SELECT oportunidad_id FROM comprobantes_crm WHERE lead_id=$1 AND mensaje_id=$2", [o.lead_id,d.mensajeId]);
+        if (previo?.oportunidad_id !== o.id) throw new ErrorVenta("La imagen ya está registrada en otra oportunidad.");
+        return;
+      }
+      await c.ejecutar("UPDATE oportunidades_crm SET actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
+    } else if (d.accion === "confirmar") {
+      if (o.etapa !== "pago" || !o.articulo_id || o.importe === null ||
+          !(await c.filas("SELECT 1 FROM comprobantes_crm WHERE oportunidad_id=$1 LIMIT 1", [o.id])).length) {
+        throw new ErrorVenta("Vincula el artículo y registra un comprobante antes de confirmar.");
+      }
+      await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='ganada', pago_confirmado_en=$2, actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
+    } else {
+      await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='perdida', motivo=$2, actualizado_en=$3 WHERE id=$1", [o.id, d.motivo, ahora]);
+    }
+  });
+}

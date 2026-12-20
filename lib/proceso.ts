@@ -2,8 +2,10 @@ import { analizarImagen, leerMultimedia } from "./multimedia-ia";
 import { generarVoz } from "./voz-openrouter";
 import { recibirArchivo } from "./medios-entrada";
 import { urlFotoArticulo } from "./archivos-crm";
-import { catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
-import { consultaDeTienda, detalleArticulo, disponibleArticulo, importeTienda, skuDeConsultaCatalogo } from "./tienda";
+import { articuloVisiblePorSku, catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
+import { consultaDeTienda, detalleArticulo, disponibleArticulo, esArticuloDemo, importeTienda, skuDeConsultaCatalogo } from "./tienda";
+import { abrirOportunidad, registrarOfertaEnviada } from "./ventas-db";
+import { esPromptTienda } from "./prompt-tienda";
 import { enviarImagen, enviarVoz, escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
@@ -210,6 +212,16 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     const [leido, recientes, reservas] = await Promise.all([leerLead(leadId), mensajesDeClientesDesde(Date.now() - HORA_MS), leerReservas()]);
     if (!leido || senal.aborted) return;
     let lead: Lead = leido;
+    let oportunidad: { id: string; articuloId: string | null } | undefined;
+    if (lead.estado !== "spam" && (skuConsultado || (nuevo && esMensajeDeLaWeb(primero.texto, consultaDeTienda(config.negocio.nombre))))) {
+      try {
+        const articulo = skuConsultado ? await articuloVisiblePorSku(skuConsultado) : null;
+        if ((!skuConsultado || articulo) && (!articulo || !esArticuloDemo(articulo))) {
+          const articuloId = articulo?.id ?? null;
+          oportunidad = { id: await abrirOportunidad(leadId, articuloId, true), articuloId };
+        }
+      } catch (error) { logError("al registrar la oportunidad del catálogo", error); }
+    }
 
     /** La primera respuesta a un lead de WhatsApp que ha llegado en este lote: lo que tardó en contestar. */
     const respuestaPrimera = (ts: number): Mutacion[] =>
@@ -338,6 +350,11 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
     }
 
     if (senal.aborted) return;
+    if (nuevo && !skuConsultado && !oportunidad && esPromptTienda(perfil.instrucciones) && entrantes.some(e => e.entendido)) {
+      try { await abrirOportunidad(leadId, null); }
+      catch (error) { logError("al registrar la nueva consulta comercial", error); }
+    }
+    if (senal.aborted) return;
     const porQr = ultimo.wamid.startsWith("wamid.prueba.");
     const parar = porQr
       ? escribiendo(lote.telefono, lote.loteId, lote.mensajes.map(m => m.wamid), senal)
@@ -446,6 +463,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
       if (voz && wamid) await guardarArchivoChat(leadId, wamid, voz).catch(error => logError("al guardar la nota de voz enviada", error));
+      if (wamid && oportunidad && salida?.ofertaArticulo?.id === oportunidad.articuloId) {
+        await registrarOfertaEnviada(oportunidad.id, salida.ofertaArticulo.importe).catch(error => logError("al registrar la oferta", error));
+      }
       if (fotoPago && wamid) await guardarArchivoChat(leadId, wamid, fotoPago).catch(error => logError("al guardar el adjunto de pago", error));
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
 
