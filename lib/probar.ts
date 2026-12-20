@@ -261,7 +261,7 @@ export async function probarAsistente(
   let salida: Awaited<ReturnType<typeof ejecutarAgente>> | undefined;
   try {
     const skuConsultado = textos.map(skuDeConsultaCatalogo).findLast(Boolean);
-    const tienda = esPromptTienda(perfil.instrucciones) || skuConsultado ? await catalogoTienda() : undefined;
+    const tienda = esPromptTienda(perfil.instrucciones) || skuConsultado ? await catalogoTienda(true) : undefined;
     salida = await ejecutarAgente({
       ...entradaParaAgente({ perfil, config, lead, reservas, senal: AbortSignal.any(senales), modelo: deps?.modelo, ahora: deps?.ahora, alIntento }),
       tienda, skuConsultado,

@@ -1,5 +1,18 @@
 import { camposDeCategoria, type TipoCatalogo } from "./ficha-catalogo";
 
+export const camposAtencionServicio = {
+  incluye: "Qué incluye y opciones",
+  requisitos: "Requisitos del cliente",
+  entrega: "Cómo se presta, entrega o activa",
+  cierre: "Pregunta de cierre",
+} as const;
+export type FichaAtencion = Partial<Record<keyof typeof camposAtencionServicio, string>>;
+
+export const guiasProducto: Record<string, string> = {
+  computadoras: "Si ya conoces el uso, traduce las especificaciones a una ventaja comprobada para ese uso. Ante una consulta por un equipo concreto, da primero disponibilidad, precio y un beneficio. Pregunta por programas, presupuesto o uso solo si la respuesta ayuda a decidir. Confirma estado y color desde la ficha cuando sean relevantes.",
+  celulares: "Para un celular concreto, indica disponibilidad, precio y una ventaja comprobada. Usa capacidad, estado y color de la variante exacta. Si el cliente aún está eligiendo, pregunta qué prioriza entre cámara, batería o presupuesto, una sola cosa a la vez. Cuando ya haya elegido modelo, avanza a la variante disponible o al siguiente paso de compra.",
+};
+
 export interface Articulo {
   id: string;
   sku: string;
@@ -12,6 +25,7 @@ export interface Articulo {
   fotosIds?: string[];
   tipoCatalogo?: TipoCatalogo;
   especificaciones?: Record<string, string>;
+  fichaAtencion?: FichaAtencion;
 }
 export interface ArticuloInventario extends Articulo {
   visible: boolean;

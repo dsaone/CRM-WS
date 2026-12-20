@@ -2,7 +2,7 @@
 
 import { Archive, Box, CircleDollarSign, ExternalLink, ImagePlus, PackagePlus, Pencil, Plus, Search, ShoppingBag } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { importeTienda, MAX_FOTOS_ARTICULO, type ArticuloInventario, type Inventario } from "@/lib/tienda";
+import { camposAtencionServicio, guiasProducto, importeTienda, MAX_FOTOS_ARTICULO, type ArticuloInventario, type Inventario } from "@/lib/tienda";
 import { confirmar } from "./confirmaciones";
 import { camposDeCategoria, categoriasCatalogo, type TipoCatalogo } from "@/lib/ficha-catalogo";
 
@@ -165,6 +165,8 @@ export function VistaArticulos() {
         const fotos = cambio ? await Promise.all(galeria.map(foto => typeof foto === "string" ? { id: foto } : fotoDe(foto))) : undefined;
         cuerpo = { accion: "guardar", id: editor.articulo?.id, sku: form.get("sku"), nombre: form.get("nombre"), categoria: form.get("categoria"),
           tipoCatalogo: tipo, especificaciones: especificaciones(form),
+          ...(tipo === "servicio" ? { fichaAtencion: Object.fromEntries(Object.keys(camposAtencionServicio)
+            .map(k => [k, form.get("atencion-" + k)])) } : {}),
           descripcion: form.get("descripcion"), precio: importe(form, "precio"), visible: !!form.get("visible"),
           ...(fotos ? { galeria: fotos, fotosAnteriores } : {}) };
       } else {
@@ -265,6 +267,18 @@ export function VistaArticulos() {
                 <a href={f.url} target="_blank" rel="noopener noreferrer" className="break-words underline">{f.titulo}</a>
               </li>)}</ul>}
             </div>
+            {tipo === "servicio" && <fieldset className="space-y-3 rounded-lg border border-linea p-3 sm:col-span-2">
+              <legend className="px-1 text-sm font-semibold">Ficha de atención del asistente</legend>
+              <p className="text-sm text-secundario">Estas instrucciones son para este servicio. El asistente consulta el precio y la duración en la ficha del artículo.</p>
+              {Object.entries(camposAtencionServicio).map(([k, nombre]) => <Campo key={k} nombre={nombre}>
+                <textarea name={"atencion-" + k} className={CAMPO} rows={2} maxLength={k === "cierre" ? 240 : 700}
+                  defaultValue={a?.fichaAtencion?.[k as keyof typeof camposAtencionServicio]} />
+              </Campo>)}
+            </fieldset>}
+            {tipo === "producto" && guiasProducto[categoria.toLowerCase()] && <details className="rounded-lg border border-linea p-3 sm:col-span-2">
+              <summary className="cursor-pointer text-sm font-semibold">Guía del asistente para {categoria.toLowerCase()}</summary>
+              <p className="mt-2 text-sm text-secundario">{guiasProducto[categoria.toLowerCase()]}</p>
+            </details>}
             <div className="sm:col-span-2"><Campo nombre="Descripción y especificaciones">
               <textarea name="descripcion" className={CAMPO} rows={3} maxLength={2000} defaultValue={a?.descripcion} placeholder="Memoria RAM, almacenamiento y usos recomendados" />
             </Campo>

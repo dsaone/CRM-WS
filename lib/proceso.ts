@@ -401,7 +401,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         log(`${soloAudios ? "Audio que no se ha podido entender" : "Mensaje que no es texto"} de ${lead.nombre}: se le pide otra vez`);
       } else {
         try {
-          const [tienda, { pagos }] = await Promise.all([catalogoTienda(), leerAjustesPagos()]);
+          const [tienda, { pagos }] = await Promise.all([catalogoTienda(true), leerAjustesPagos()]);
           salida = await ejecutarAgente({
             ...entradaParaAgente({ perfil, config, lead, reservas, senal }),
             tienda,

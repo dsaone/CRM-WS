@@ -195,6 +195,22 @@ it("recomienda artículos del inventario sin reservar citas ni seleccionar equip
   expect(m.doGenerateCalls[0].tools?.flatMap(t => t.type === "function" ? [t.name] : [])).not.toContain("reservar_visita");
 });
 
+it("consulta la ficha individual de Canva en una pregunta de disponibilidad sin SKU", async () => {
+  const a = { id: "canva", sku: "CANVA-12", nombre: "Canva Pro individual", categoria: "Suscripciones",
+    descripcion: "", especificaciones: { duracion: "12 meses" }, tipoCatalogo: "servicio" as const,
+    fichaAtencion: { cierre: "¿Quieres que te comparta los datos para activar el plan anual?" },
+    fotoId: null, stock: 0, precio: 125000 };
+  const l = lead({ mensajes: [{ id: "1", de: "cliente", texto: "¿Tienen Canva disponible?", ts: 1 }] });
+  const m = modelo(herramienta("buscar_articulos", { consulta: "Canva" }),
+    texto("¡Hola! Tenemos Canva Pro individual por 12 meses por RD$1,250. ¿Quieres que te comparta los datos para activar el plan anual?"));
+  const salida = await ejecutarAgente({ ...entrada(l, m), instrucciones: PROMPT_TIENDA, tienda: [a] });
+  expect(salida.texto).toContain("12 meses");
+  expect(salida.texto).toContain("RD$1,250");
+  expect(salida.texto).toContain(a.fichaAtencion.cierre);
+  expect(salida.persona).toBeUndefined();
+  expect(JSON.stringify(m.doGenerateCalls[1].prompt)).toContain(a.fichaAtencion.cierre);
+});
+
 describe("herramientas", () => {
   it("usa el prompt comercial guardado y acepta el precio del SKU consultado", async () => {
     const a = { id: "demo", sku: "DEMO-NOVA14-8", nombre: "Demo · Laptop Nova 14", precio: 2450000, categoria: "Computadoras", descripcion: "8 GB de RAM", fotoId: null, stock: 6 };

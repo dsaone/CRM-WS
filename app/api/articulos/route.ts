@@ -15,6 +15,12 @@ const accion = z.discriminatedUnion("accion", [
     descripcion: z.string().trim().max(2000), visible: z.boolean(), precio,
     tipoCatalogo: z.enum(["producto", "servicio"]).optional(),
     especificaciones: z.record(z.string().max(40), z.string().trim().max(240)).optional(),
+    fichaAtencion: z.object({
+      incluye: z.string().trim().max(700).optional(),
+      requisitos: z.string().trim().max(700).optional(),
+      entrega: z.string().trim().max(700).optional(),
+      cierre: z.string().trim().max(240).optional(),
+    }).optional(),
     foto: archivo.nullish(),
     galeria: z.array(z.union([z.object({ id }), archivo])).max(MAX_FOTOS_ARTICULO).optional(),
     fotosAnteriores: z.array(id).max(MAX_FOTOS_ARTICULO).optional(),

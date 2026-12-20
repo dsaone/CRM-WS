@@ -6,7 +6,7 @@ import type { Articulo, ArticuloInventario, Inventario } from "./tienda";
 interface FilaArticulo {
   id: string; sku: string; nombre: string; categoria: string; descripcion: string;
   precio: number; stock: number; foto_id: string | null; fotos_ids: string[]; valor_stock: number; visible: boolean;
-  tipo_catalogo: NonNullable<Articulo["tipoCatalogo"]>; especificaciones: Record<string, string>;
+  tipo_catalogo: NonNullable<Articulo["tipoCatalogo"]>; especificaciones: Record<string, string>; ficha_atencion: NonNullable<Articulo["fichaAtencion"]>;
 }
 interface TotalesArticulo { vendidos: number; ingresos: number; costo_vendido: number; invertido: number }
 
@@ -17,8 +17,8 @@ const articulo = (f: FilaArticulo): Articulo => ({
   tipoCatalogo: f.tipo_catalogo, especificaciones: f.especificaciones,
 });
 
-export async function catalogoTienda(): Promise<Articulo[]> {
-  return (await (await abrir()).filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE visible ORDER BY nombre, sku")).map(articulo);
+export async function catalogoTienda(paraAsistente = false): Promise<Articulo[]> {
+  return (await (await abrir()).filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE visible ORDER BY nombre, sku")).map(f => ({ ...articulo(f), ...(paraAsistente && f.tipo_catalogo === "servicio" ? { fichaAtencion: f.ficha_atencion } : {}) }));
 }
 
 export async function articuloVisible(id: string): Promise<Articulo | null> {
@@ -53,7 +53,7 @@ export async function leerInventario(): Promise<Inventario> {
      ) m ON m.articulo_id=a.id ORDER BY a.visible DESC, a.nombre, a.sku`,
   );
   const articulos: ArticuloInventario[] = filas.map(f => ({
-    ...articulo(f), visible: f.visible, valorStock: Number(f.valor_stock), vendidos: Number(f.vendidos),
+    ...articulo(f), ...(f.tipo_catalogo === "servicio" ? { fichaAtencion: f.ficha_atencion } : {}), visible: f.visible, valorStock: Number(f.valor_stock), vendidos: Number(f.vendidos),
     ingresos: Number(f.ingresos), costoVendido: Number(f.costo_vendido), invertido: Number(f.invertido),
   }));
   const totales = { stock: 0, vendidos: 0, valorStock: 0, ingresos: 0, costoVendido: 0, invertido: 0 };
@@ -92,6 +92,7 @@ interface FichaArticulo {
   fotosAnteriores?: string[];
   tipoCatalogo?: Articulo["tipoCatalogo"];
   especificaciones?: Articulo["especificaciones"];
+  fichaAtencion?: Articulo["fichaAtencion"];
 }
 
 export class ErrorInventario extends Error {}
@@ -121,12 +122,13 @@ export async function guardarArticulo(a: FichaArticulo) {
       fotos = principal ? [principal, ...anteriores.slice(1)] : anteriores.slice(1);
     }
     const [f] = await c.filas<FilaArticulo>(
-      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids,tipo_catalogo,especificaciones)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb) ON CONFLICT(id) DO UPDATE SET
+      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids,tipo_catalogo,especificaciones,ficha_atencion)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12::jsonb) ON CONFLICT(id) DO UPDATE SET
          sku=excluded.sku,nombre=excluded.nombre,categoria=excluded.categoria,descripcion=excluded.descripcion,
          precio=excluded.precio,foto_id=excluded.foto_id,visible=excluded.visible,fotos_ids=excluded.fotos_ids,
-         tipo_catalogo=excluded.tipo_catalogo,especificaciones=excluded.especificaciones RETURNING *`,
-      [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,fotos[0] ?? null,a.visible,JSON.stringify(fotos),tipo,JSON.stringify(a.especificaciones ?? actual?.especificaciones ?? {})],
+         tipo_catalogo=excluded.tipo_catalogo,especificaciones=excluded.especificaciones,ficha_atencion=excluded.ficha_atencion RETURNING *`,
+      [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,fotos[0] ?? null,a.visible,JSON.stringify(fotos),tipo,JSON.stringify(a.especificaciones ?? actual?.especificaciones ?? {}),
+        JSON.stringify(tipo === "servicio" ? a.fichaAtencion ?? actual?.ficha_atencion ?? {} : {})],
     );
     return articulo(f);
   });

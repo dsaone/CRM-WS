@@ -8,7 +8,7 @@ import { abrir, guardarMutaciones } from "./bd";
 import { analizarImagen, modelosMultimedia, vistaMultimedia } from "./multimedia-ia";
 import { prepararArchivo, urlFotoArticulo } from "./archivos-crm";
 import { buscarArticulos, consultaDeArticulo, detalleArticulo, respuestaConsultaDeArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
-import { articuloVisible, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
+import { articuloVisible, catalogoTienda, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
 import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnviada, vincularComprobantesEntrantes } from "./ventas-db";
 import { detectarComprobantes } from "./comprobantes";
 import { avisosRenovaciones, guardarVigencia, listarRenovaciones } from "./renovaciones-db";
@@ -304,4 +304,16 @@ it("usa una clave exclusiva de visión sin devolverla al panel y filtra el catá
   expect(await modelosMultimedia("audio")).toEqual([{ id: "modelo-vision-test", nombre: "Visión de prueba" }]);
   expect(consulta.mock.calls.at(-1)?.[0]).toContain("output_modalities=transcription");
   expect(JSON.stringify(vistaMultimedia())).not.toContain("clave-falsa-de-vision");
+});
+
+it("guarda la ficha del servicio y solo la incluye en inventario privado y contexto del asistente", async () => {
+  const fichaAtencion = { requisitos: "Indicar el plan deseado", cierre: "¿Te comparto los pasos de activación?" };
+  const datos = { sku: randomUUID(), nombre: "Plan de prueba", categoria: "Suscripciones",
+    descripcion: "", precio: 10000, visible: true, tipoCatalogo: "servicio" as const };
+  const servicio = await guardarArticulo({ ...datos, fichaAtencion });
+  expect((await catalogoTienda()).find(a => a.id === servicio.id)?.fichaAtencion).toBeUndefined();
+  expect((await catalogoTienda(true)).find(a => a.id === servicio.id)?.fichaAtencion).toEqual(fichaAtencion);
+  expect((await leerInventario()).articulos.find(a => a.id === servicio.id)?.fichaAtencion).toEqual(fichaAtencion);
+  await guardarArticulo({ ...datos, id: servicio.id, fichaAtencion: {} });
+  expect((await catalogoTienda(true)).find(a => a.id === servicio.id)?.fichaAtencion).toEqual({});
 });
