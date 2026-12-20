@@ -13,6 +13,7 @@ export async function oportunidades(): Promise<Oportunidad[]> {
       CASE WHEN l.estado='persona' THEN 'equipo' ELSE 'asistente' END AS responsable,
       o.articulo_id AS "articuloId", a.nombre AS articulo, a.sku, o.etapa, o.importe, o.resultado, o.motivo,
       o.pago_confirmado_en AS "pagoConfirmadoEn", o.actualizado_en AS "actualizadoEn",
+      COALESCE(lower(trim(a.categoria))='suscripciones', false) AS suscripcion,
       CASE WHEN p.oportunidad_id IS NOT NULL THEN jsonb_build_object('tipo',p.tipo,'modalidad',p.modalidad,'completadoEn',p.completado_en) END AS pedido
       FROM oportunidades_crm o JOIN leads l ON l.id=o.lead_id LEFT JOIN articulos_crm a ON a.id=o.articulo_id
       LEFT JOIN pedidos_crm p ON p.oportunidad_id=o.id

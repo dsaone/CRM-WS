@@ -4,7 +4,7 @@ import { SECCIONES_CONFIGURACION, type IdSeccionConfiguracion } from "@/lib/conf
 // La vista y la pestaña de Ajustes viven en la URL, por ejemplo /panel#ajustes-pagos.
 // y ?cliente={id}. Al recargar se queda donde estaba. W11 la hace suya en la fase 3; las firmas no cambian.
 
-export type Vista = "hoy" | "clientes" | "agenda" | "chats" | "articulos" | "ventas" | "configuracion";
+export type Vista = "hoy" | "clientes" | "agenda" | "chats" | "articulos" | "ventas" | "renovaciones" | "configuracion";
 export interface Ubicacion {
   vista: Vista;
   cliente: string | null;
@@ -33,7 +33,7 @@ export function leerUbicacion(url?: string): Ubicacion {
     ancla = ancla.slice(0, interrogacion);
   }
   const conCliente = cliente ? cliente : null;
-  if (ancla === "clientes" || ancla === "agenda" || ancla === "chats" || ancla === "articulos" || ancla === "ventas") return { vista: ancla, cliente: conCliente, bloque: null };
+  if (ancla === "clientes" || ancla === "agenda" || ancla === "chats" || ancla === "articulos" || ancla === "ventas" || ancla === "renovaciones") return { vista: ancla, cliente: conCliente, bloque: null };
   if (ancla === "ajustes") return { vista: "configuracion", cliente: conCliente, bloque: null };
   if (ancla.startsWith("ajustes-")) {
     const seccion = SECCIONES_CONFIGURACION.find((s) => s.ancla === ancla.slice("ajustes-".length));
@@ -54,7 +54,7 @@ export function hrefDe(u: Partial<Ubicacion>): string {
   }
   let ancla = "";
   if (vista === "clientes") ancla = "#clientes";
-  else if (vista === "agenda" || vista === "chats" || vista === "articulos" || vista === "ventas") ancla = "#" + vista;
+  else if (vista === "agenda" || vista === "chats" || vista === "articulos" || vista === "ventas" || vista === "renovaciones") ancla = "#" + vista;
   else if (vista === "configuracion") {
     const seccion = bloque ? SECCIONES_CONFIGURACION.find((s) => s.id === bloque) : undefined;
     ancla = seccion ? `#ajustes-${seccion.ancla}` : "#ajustes";

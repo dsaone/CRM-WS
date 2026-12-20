@@ -11,6 +11,8 @@ import { buscarArticulos, consultaDeArticulo, detalleArticulo, respuestaConsulta
 import { articuloVisible, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
 import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnviada, vincularComprobantesEntrantes } from "./ventas-db";
 import { detectarComprobantes } from "./comprobantes";
+import { avisosRenovaciones, guardarVigencia, listarRenovaciones } from "./renovaciones-db";
+import { estadoRenovacion, fechaValida } from "./renovaciones";
 import { GET as apiVentas } from "@/app/api/ventas/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -84,12 +86,33 @@ it.each(["Licencias", "Suscripciones"])("deja %s pendiente de activación tras c
   const id = await abrirOportunidad(lead.id, a.id);
   await cambiarOportunidad({ accion: "avanzar", id, etapa: "pago", importe: a.precio });
   await cambiarOportunidad({ accion: "comprobante", id, mensajeId: mensaje.id, referencia: "" });
+  await expect(guardarVigencia(id, "2026-12-01", "2027-01-10", "2027-01-03")).rejects.toThrow("pago confirmado");
   await cambiarOportunidad({ accion: "confirmar", id });
   expect((await oportunidades()).find(o => o.id === id)?.pedido).toEqual({ tipo: "digital", modalidad: null, completadoEn: null });
   await expect(cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "retiro" })).rejects.toThrow("productos físicos");
+  if (categoria === "Suscripciones") {
+    expect((await listarRenovaciones("2027-01-03")).find(r => r.id === id)).toMatchObject({ activacion: null, vencimiento: null, diasRestantes: null });
+    await expect(guardarVigencia(id, "2027-02-30", "2027-03-10", "2027-01-03")).rejects.toThrow("fechas válidas");
+    await expect(guardarVigencia(id, "2026-12-01", "2026-11-30", "2027-01-03")).rejects.toThrow("posterior");
+    await guardarVigencia(id, "2026-12-01", "2027-01-10", "2027-01-03");
+    expect((await listarRenovaciones("2027-01-03")).find(r => r.id === id)).toMatchObject({ activacion: "2026-12-01", vencimiento: "2027-01-10", diasRestantes: 7 });
+    expect(await avisosRenovaciones("2027-01-03")).toEqual({ porVencer: 1, vencidas: 0 });
+    expect(await avisosRenovaciones("2027-01-11")).toEqual({ porVencer: 0, vencidas: 1 });
+    expect((await oportunidades()).find(o => o.id === id)?.pedido).toMatchObject({ tipo: "digital", completadoEn: expect.any(Number) });
+    await guardarVigencia(id, "2027-01-03", "2027-02-10", "2027-01-03");
+    expect(await avisosRenovaciones("2027-01-03")).toEqual({ porVencer: 0, vencidas: 0 });
+  } else {
+    await expect(guardarVigencia(id, "2026-12-01", "2027-01-10", "2027-01-03")).rejects.toThrow("suscripción");
+  }
   await cambiarOportunidad({ accion: "completar-pedido", id });
   expect((await oportunidades()).find(o => o.id === id)?.pedido).toMatchObject({ tipo: "digital", completadoEn: expect.any(Number) });
 }, 20000);
+
+it("cuenta el día de vencimiento en los avisos y valida los días del calendario", () => {
+  expect([null, -1, 0, 7, 8].map(estadoRenovacion)).toEqual(["sin-fechas", "vencida", "por-vencer", "por-vencer", "vigente"]);
+  expect(fechaValida("2028-02-29")).toBe(true);
+  expect(fechaValida("2027-02-29")).toBe(false);
+});
 
 it("contesta en tono comercial con el equipo correcto, precio y una pregunta orientada al uso", () => {
   const a = { id: "p", sku: "CP-01", nombre: "ASUS VivoBook E203M", categoria: "Computadoras", descripcion: "",

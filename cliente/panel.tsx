@@ -1,7 +1,7 @@
 "use client";
 
-import { CalendarDays, ExternalLink, Menu, MessageCircle, Package, Search, ShoppingBag, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
+import { CalendarDays, ExternalLink, Menu, MessageCircle, Package, RefreshCw, Search, ShoppingBag, SlidersHorizontal, Sun, Users, Volume2, VolumeX, X } from "lucide-react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as EventoTeclado } from "react";
 import { citasDeHoy, teToca, type FilaTeToca } from "@/lib/inicio";
 import { esEjemplo } from "@/lib/negocio";
 import type { Bd } from "@/lib/tipos";
@@ -27,6 +27,8 @@ import { VistaConfiguracion } from "./vista-configuracion";
 import { VistaChats } from "./vista-chats";
 import { VistaArticulos } from "./vista-articulos";
 import { VistaVentas } from "./vista-ventas";
+import { VistaRenovaciones } from "./vista-renovaciones";
+import type { AvisosRenovacion } from "@/lib/renovaciones";
 import { VistaHoy } from "./vista-hoy";
 import { VistaLeads } from "./vista-leads";
 
@@ -62,6 +64,20 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
   const [aviso, setAviso] = useState<AvisoTeToca | null>(null);
   const [esMac, setEsMac] = useState<boolean | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
+  const [renovaciones, setRenovaciones] = useState<AvisosRenovacion>({ porVencer: 0, vencidas: 0 });
+  const cargarAvisosRenovacion = useCallback(() => {
+    void fetch("/api/renovaciones?avisos=1", { cache: "no-store" }).then(async r => {
+      if (r.ok) setRenovaciones(await r.json());
+    }).catch(() => {});
+  }, []);
+  useEffect(() => {
+    const actualizar = () => { if (document.visibilityState === "visible") cargarAvisosRenovacion(); };
+    actualizar();
+    const reloj = setInterval(actualizar, 60000);
+    document.addEventListener("visibilitychange", actualizar);
+    return () => { clearInterval(reloj); document.removeEventListener("visibilitychange", actualizar); };
+  }, [cargarAvisosRenovacion]);
+  const avisosRenovacion = renovaciones.porVencer + renovaciones.vencidas;
 
   // La hora: null al pintar en el servidor y después de montar, cada 3 s. Lo que depende de ella espera.
   // Es la del servidor (como en la ficha): los tiempos de espera salen iguales en todas partes.
@@ -251,6 +267,7 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
     { id: "hoy", nombre: "Hoy", Icono: Sun },
     { id: "chats", nombre: "Chats", Icono: MessageCircle },
     { id: "ventas", nombre: "Ventas", Icono: ShoppingBag },
+    { id: "renovaciones", nombre: "Renovaciones", Icono: RefreshCw },
     { id: "articulos", nombre: "Artículos", Icono: Package },
     { id: "configuracion", nombre: "Ajustes", Icono: SlidersHorizontal },
     { id: "clientes", nombre: frases.seccionClientes, Icono: Users },
@@ -261,6 +278,11 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
 
   const contador = (id: Vista) => {
     if (!lista) return null;
+    if (id === "renovaciones" && avisosRenovacion > 0) {
+      return <span className="ml-auto rounded-full bg-atencion/15 px-1.5 text-xs text-atencion-texto">
+        <span aria-hidden>{avisosRenovacion}</span><span className="sr-only">{avisosRenovacion} avisos de vencimiento</span>
+      </span>;
+    }
     if (id === "clientes" && esperan > 0) {
       return (
         <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-atencion/15 px-1.5 text-[12px] leading-4 font-medium text-atencion-texto tabular-nums">
@@ -563,11 +585,18 @@ function MarcoPanel({ bd, conectado, refrescar }: { bd: Bd; conectado: boolean; 
         <div className="px-4 py-6 sm:px-6">
           <div className={`flex flex-col gap-5 ${columna}`}>
             {mostrarPrimero && <PrimerCliente contestar={contestarPrimero} cliente={cfg.vocabulario.cliente} />}
+            {vista === "hoy" && avisosRenovacion > 0 && <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-linea bg-white p-4" aria-label="Avisos de renovaciones">
+              <div><h2 className="text-sm font-semibold">Suscripciones que requieren atención</h2>
+                <p className="text-sm text-secundario">{renovaciones.porVencer} por vencer · {renovaciones.vencidas} vencidas</p>
+              </div>
+              <button type="button" className="rounded-lg border border-linea px-3 py-2 text-sm" onClick={() => irA("renovaciones")}>Ver renovaciones</button>
+            </section>}
             {lista && vista === "hoy" && <VistaHoy bd={bd} ahora={momento} filas={filas} conectado={conectado} llegadas={llegadas} refrescar={refrescar} />}
             {vistaDeLeads}
             {lista && vista === "chats" && <VistaChats bd={bd} lead={lead} refrescar={refrescar} />}
             {vista === "articulos" && <VistaArticulos />}
             {vista === "ventas" && <VistaVentas leads={bd.leads} />}
+            {vista === "renovaciones" && <VistaRenovaciones alGuardar={cargarAvisosRenovacion} />}
             {lista && vista === "agenda" && <VistaAgenda bd={bd} ahora={momento} />}
             {vista === "configuracion" && <VistaConfiguracion bd={bd} refrescar={refrescar} bloque={ubicacion.bloque} />}
           </div>

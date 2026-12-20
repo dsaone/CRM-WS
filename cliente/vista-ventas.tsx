@@ -121,6 +121,7 @@ function DetalleVenta({ o, articulos, operar, ocupado }: {
     {o.pedido && <div className="space-y-3 border-t border-linea pt-3">
       <h3 className="text-sm font-semibold">Pedido</h3>
       <p className="text-sm">{estadoPedido(o.pedido)}{o.pedido.completadoEn && " · " + fecha(o.pedido.completadoEn)}</p>
+      {o.suscripcion && <a className="inline-block text-sm underline" href={hrefDe({ vista: "renovaciones", cliente: null })}>Registrar fechas en Renovaciones</a>}
       {o.pedido.completadoEn === null && <>
         {o.pedido.tipo === "fisico" && <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
           e.preventDefault();

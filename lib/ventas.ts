@@ -18,5 +18,6 @@ export type Oportunidad = {
   importe: number | null; resultado: "ganada" | "perdida" | null; motivo: string | null;
   pagoConfirmadoEn: number | null; actualizadoEn: number;
   pedido: Pedido | null;
+  suscripcion: boolean;
   comprobantes: { mensajeId: string; archivoId: string; ts: number; referencia: string }[];
 };
