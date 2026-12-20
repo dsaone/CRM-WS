@@ -72,6 +72,7 @@ vi.mock("./voz-openrouter", () => ({ generarVoz: vi.fn() }));
 vi.mock("./actividad-waha", async original => ({
   ...(await original<typeof import("./actividad-waha")>()),
   enviarVoz: vi.fn(async () => "wamid.prueba.respuesta-voz"),
+  enviarImagen: vi.fn(async () => "wamid.prueba.respuesta-imagen"),
 }));
 vi.mock("./transcripcion", () => ({ transcribir: vi.fn(async () => "") }));
 vi.mock("./configuracion-servidor", () => ({ configuracionActiva: vi.fn() }));
@@ -93,7 +94,8 @@ const { ErrorWhatsApp, enviarTexto, marcarLeido } = await import("./whatsapp");
 const { enmascararTelefono, idDeLead } = await import("./negocio");
 const { procesarLote } = await import("./proceso");
 const { transcribir } = await import("./transcripcion");
-const { enviarVoz } = await import("./actividad-waha");
+const { enviarVoz, enviarImagen } = await import("./actividad-waha");
+const { leerAjustesPagos } = await import("./bd");
 const { generarVoz } = await import("./voz-openrouter");
 const { guardarArchivoChat } = await import("./tienda-db");
 
@@ -174,6 +176,22 @@ afterEach(() => {
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it.each([true, false])("entrega los datos de PayPal en un solo mensaje (imagen: %s)", async conImagen => {
+    existente();
+    const ajustes = { revision: 1, pagos: {
+      ...PAGOS_VACIOS, paypal: { activa: true, correo: "tienda@example.com", enlace: "",
+        ...(conImagen ? { imagen: "data:image/jpeg;base64,/9j/AAAA" } : {}) },
+    } };
+    vi.mocked(leerAjustesPagos).mockResolvedValueOnce(ajustes).mockResolvedValueOnce(ajustes);
+    vi.mocked(ejecutarAgente).mockResolvedValueOnce(respuesta("PayPal", [], { consultaPago: { metodo: "paypal" } }));
+    await procesar(lote("Dame la cuenta de PayPal", { wamid: "wamid.prueba.pago" }));
+    expect(enviarImagen).toHaveBeenCalledTimes(conImagen ? 1 : 0);
+    expect(enviarTexto).toHaveBeenCalledTimes(conImagen ? 0 : 1);
+    const mensaje = conImagen ? vi.mocked(enviarImagen).mock.calls[0][2] : enviados()[0];
+    expect(mensaje).toContain("💳 *DATOS PARA PAGAR*");
+    expect(mensaje).toContain("*Correo:* tienda@example.com");
+  });
+
   it.each(["voz", "fallo-generacion", "envio-incierto", "texto"])("responde a la entrada con voz configurable (%s)", async caso => {
     existente();
     const audio = { datos: "SUQz", mime: "audio/mpeg" };

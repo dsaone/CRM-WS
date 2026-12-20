@@ -73,6 +73,14 @@ export const consultaPagos = z.object({
 export type ConsultaPago = z.infer<typeof consultaPagos>;
 
 export const CABECERA_PAGO = "Datos para pagar";
+export const CABECERA_PAGO_WHATSAPP = "💳 *DATOS PARA PAGAR*";
+export function formatoPagoWhatsApp(texto: string): string {
+  if (!texto.startsWith(CABECERA_PAGO + "\n")) return texto;
+  const [, introduccion, ...datos] = texto.split("\n");
+  const etiqueta = /^(Cuenta|Titular|Tipo|Moneda|Correo|Enlace|Binance ID|Correo de Binance|Teléfono de Binance): /;
+  return [CABECERA_PAGO_WHATSAPP, `_${introduccion}_`, "",
+    ...datos.map(linea => linea.replace(etiqueta, "*$1:* "))].join("\n");
+}
 export function mencionaPagoReal(texto: string): boolean {
   return /\b(?:voucher|comprobante|ya (?:transferi|deposite|pague)|valid(?:ar|en|a) (?:el|mi|este) pago|confirm(?:ar|a) (?:el|mi|este) pago)\b/.test(normalizar(texto));
 }

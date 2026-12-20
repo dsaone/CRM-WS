@@ -24,7 +24,7 @@ import {
 } from "./negocio";
 import { buscarArticulos, coincideSku, esArticuloDemo, importeTienda, respuestaConsultaDeArticulo, type Articulo } from "./tienda";
 import { CONTEXTO_TIENDA, esPromptTienda, motivoComercial, preguntaNombreComercial, proponePrecio } from "./prompt-tienda";
-import { CABECERA_PAGO, consultaPagos, detectarConsultaPagos, mencionaPagoReal, responderPagos, type AjustesPagos, type ConsultaPago } from "./pagos";
+import { CABECERA_PAGO, CABECERA_PAGO_WHATSAPP, consultaPagos, detectarConsultaPagos, mencionaPagoReal, responderPagos, type AjustesPagos, type ConsultaPago } from "./pagos";
 import { fechaLejanaPedida, textoLimiteAgenda, ultimoDiaAgenda } from "./agenda";
 import { CONFIG_AGENTE_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import type { Hueco, Lead, Mutacion, Reserva } from "./tipos";
@@ -451,7 +451,7 @@ async function intento(entrada: EntradaAgente, recordatorio?: string): Promise<I
     messages: [
       ...(entrada.referencias ? [{ role: "user" as const, content: entrada.referencias }] : []),
       ...normalizarHistorial(entrada.pagos ? lead.mensajes.map(m =>
-        m.de === "agente" && m.texto.includes(CABECERA_PAGO) ? { ...m, texto: "[El CRM compartió los datos de un medio de pago.]" } : m) : lead.mensajes),
+        m.de === "agente" && (m.texto.includes(CABECERA_PAGO) || m.texto.includes(CABECERA_PAGO_WHATSAPP)) ? { ...m, texto: "[El CRM compartió los datos de un medio de pago.]" } : m) : lead.mensajes),
     ],
     abortSignal: senal,
     timeout: TIEMPO_MAXIMO_MS,

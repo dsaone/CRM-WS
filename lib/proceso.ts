@@ -11,7 +11,7 @@ import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente
 import { aplicaReglaSpam, levantaSilencio, porQueNoContesta } from "./asistente";
 import { avisarComercial } from "./aviso";
 import { guardarMutaciones, idFichaPorTelefono, leerAjustesPagos, leerLead, leerReservas, mensajesDeClientesDesde } from "./bd";
-import { CABECERA_PAGO, responderPagos } from "./pagos";
+import { formatoPagoWhatsApp, responderPagos } from "./pagos";
 import { buzon, type Ejecucion } from "./buzon";
 import { mensajeWeb, parametroSeguro, type ConfiguracionResuelta } from "./configuracion";
 import { configuracionActiva } from "./configuracion-servidor";
@@ -348,7 +348,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       let texto: string;
       let salida: SalidaAgente | undefined;
       let fallo: ErrorExplicado | undefined;
-      const imagenesPago: { titulo: string; datos: string }[] = [];
+      let imagenPago: Foto | undefined;
 
       const nombreEnAudio = !declaracion && entrantes.filter(e => e.audio && e.entendido)
         .map(e => nombreDePresentacion(e.mensaje.texto)).findLast(Boolean);
@@ -392,9 +392,9 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
       if (salida?.consultaPago) {
         const { pagos } = await leerAjustesPagos();
-        texto = responderPagos(pagos, salida.consultaPago, (titulo, imagen) => {
-          imagenesPago.push({ titulo, datos: imagen.slice("data:image/jpeg;base64,".length) });
-        });
+        texto = formatoPagoWhatsApp(responderPagos(pagos, salida.consultaPago, (_titulo, imagen) => {
+          imagenPago ??= { mime: "image/jpeg", datos: imagen.slice("data:image/jpeg;base64,".length) };
+        }));
       }
 
       if (porQr && salida && !salida.persona && !salida.mutaciones.some(m => m.t === "estado" && m.estado === "spam") &&
@@ -417,30 +417,14 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
       // Punto sin retorno: a partir de aquí, lo que entre será un lote nuevo.
       if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
-      let responderA: string | undefined;
-      if (porQr && !senal.aborted) {
-        for (const imagen of imagenesPago) {
-          if (senal.aborted) break;
-          const foto = { mime: "image/jpeg", datos: imagen.datos };
-          const caption = `${CABECERA_PAGO} · ${imagen.titulo}`;
-          try {
-            const id = await enviarImagen(lote.telefono, foto, caption);
-            if (imagenesPago.length === 1) responderA = id;
-            await guardarMutaciones([{ t: "mensaje", leadId, mensaje: {
-              id, de: "agente", texto: caption, ts: Date.now(), entrega: "enviado",
-            } }]);
-            await guardarArchivoChat(leadId, id, foto);
-          } catch {
-            await guardarMutaciones([{ t: "actividad", leadId, id: "fallo-imagen-pago-" + crypto.randomUUID(),
-              texto: "No se pudo completar la imagen del medio de pago.", ts: Date.now() }]);
-          }
-        }
-      }
+      const variasCuentas = (texto.match(/^\*Cuenta:\*/gm)?.length ?? 0) > 1;
+      const fotoPago = porQr && !variasCuentas && texto.length <= 1000 ? imagenPago : undefined;
 
       let wamid: string;
       try {
         if (voz) wamid = await enviarVoz(lote.telefono, voz.datos, voz.mime);
-        else wamid = responderA ? await enviarTexto(lote.telefono, texto, responderA) : await enviarTexto(lote.telefono, texto);
+        else if (fotoPago) wamid = await enviarImagen(lote.telefono, fotoPago, texto);
+        else wamid = await enviarTexto(lote.telefono, texto);
       } catch (error) {
         const e = error instanceof ErrorWhatsApp ? error.explicado : explicar("desconocido");
         const ts = Date.now();
@@ -462,6 +446,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
       if (voz && wamid) await guardarArchivoChat(leadId, wamid, voz).catch(error => logError("al guardar la nota de voz enviada", error));
+      if (fotoPago && wamid) await guardarArchivoChat(leadId, wamid, fotoPago).catch(error => logError("al guardar el adjunto de pago", error));
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
 
       if (salida?.mostrarArticulos?.length && !senal.aborted) {
