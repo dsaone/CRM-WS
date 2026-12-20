@@ -10,7 +10,7 @@ const ajustes = z.object({ accion: z.literal("ajustes"), modelo: z.string().trim
 const consulta = z.object({ accion: z.literal("sugerir"), nombre: z.string().trim().min(2).max(100),
   categoria: z.string().max(60), tipo: z.enum(["producto","servicio"]),
   especificaciones: z.record(z.string().max(40), z.string().max(240)) });
-const respuesta = z.object({ descripcion: z.string().max(2000), especificaciones: z.record(z.string(), z.string().max(240)) });
+const respuesta = z.object({ descripcion: z.string(), especificaciones: z.record(z.string(), z.string()) });
 
 export async function GET(request: Request) {
   if (new URL(request.url).searchParams.has("modelos")) {
@@ -48,14 +48,16 @@ export async function POST(request: Request) {
     "Deja en blanco cualquier variante sin confirmar, incluidos RAM, almacenamiento, capacidad o color cuando existan opciones. No inventes estado, stock, precio, licencias, vigencia, compatibilidad ni garantías.",
     "Para servicios describe únicamente lo ofrecido por el operador. Devuelve una descripción breve y valores separados, usando una cadena vacía para lo incierto. No incluyas enlaces dentro de la descripción.",
   ].join(" ");
+  const limite = AbortSignal.timeout(70000);
   try {
     const r = await fetch(BASE + "/responses", {
       method: "POST", headers: { Authorization: "Bearer " + clave, "Content-Type": "application/json" },
-      redirect: "error", signal: AbortSignal.any([request.signal, AbortSignal.timeout(40000)]),
+      redirect: "error", signal: AbortSignal.any([request.signal, limite]),
       body: JSON.stringify({
-        model: modelo, max_output_tokens: 1300,
+        model: modelo, max_output_tokens: 3500,
+        ...(modelo.startsWith("openai/gpt-5") ? { reasoning: { effort: "low" } } : {}),
         input: [{ role: "system", content: guia }, { role: "user", content: JSON.stringify({ nombre: d.nombre, tipo: d.tipo, categoria: d.categoria, campos, suministrados }) }],
-        ...(buscar ? { tools: [{ type: "openrouter:web_search", parameters: { max_results: 3 } }] } : {}),
+        ...(buscar ? { tools: [{ type: "openrouter:web_search", parameters: { engine: "exa", max_results: 3, max_characters: 2000 } }] } : {}),
         text: { format: { type: "json_schema", name: "ficha_catalogo", strict: true, schema: {
           type: "object", additionalProperties: false, required: ["descripcion", "especificaciones"],
           properties: { descripcion: { type: "string" }, especificaciones: { type: "object", additionalProperties: false,
@@ -64,14 +66,21 @@ export async function POST(request: Request) {
       }),
     });
     if (!r.ok) return errores("OpenRouter rechazó la consulta (HTTP " + r.status + "). Revisa el modelo y el saldo.", 502);
-    const salida = await r.json() as { output?: { type: string; content?: { type: string; text?: string; annotations?: { type: string; url?: string; title?: string }[] }[] }[] };
-    const partes = salida.output?.flatMap(o => o.type === "message" ? o.content ?? [] : []) ?? [];
-    const ficha = respuesta.parse(JSON.parse(partes.filter(p => p.type === "output_text").map(p => p.text).join("")));
-    const fuentes = [...new Map(partes.flatMap(p => p.annotations ?? []).flatMap(a =>
+    const salida = await r.json() as { status?: string; output?: { type: string; content?: { type: string; text?: string; annotations?: { type: string; url?: string; title?: string }[] }[] }[] };
+    const mensajes = salida.output?.filter(o => o.type === "message") ?? [];
+    const partes = mensajes.at(-1)?.content ?? [];
+    const contenido = partes.filter(p => p.type === "output_text").map(p => p.text).join("").trim();
+    if (!contenido) return errores(salida.status === "incomplete"
+      ? "OpenRouter agotó el límite de respuesta. Prueba con un modelo más rápido."
+      : "OpenRouter no devolvió el texto de la ficha.", 502);
+    const ficha = respuesta.parse(JSON.parse(contenido));
+    const fuentes = [...new Map(mensajes.flatMap(m => m.content ?? []).flatMap(p => p.annotations ?? []).flatMap(a =>
       typeof a.url === "string" && a.url.startsWith("https://") && URL.canParse(a.url)
         ? [[a.url, { url: a.url, titulo: a.title || a.url }] as const] : [])).values()].slice(0, 6);
     if (buscar && !fuentes.length) return errores("OpenRouter no devolvió fuentes verificables. Especifica el código del fabricante o completa la ficha manualmente.", 502);
-    return Response.json({ descripcion: ficha.descripcion, especificaciones: Object.fromEntries(permitidos.flatMap(k =>
-      ficha.especificaciones[k]?.trim() ? [[k, ficha.especificaciones[k].trim()]] : [])), fuentes });
-  } catch { return errores("No se pudo generar una ficha válida. Revisa el modelo o completa los datos manualmente.", 502); }
+    return Response.json({ descripcion: ficha.descripcion.trim().slice(0, 2000), especificaciones: Object.fromEntries(permitidos.flatMap(k =>
+      ficha.especificaciones[k]?.trim() ? [[k, ficha.especificaciones[k].trim().slice(0, 240)]] : [])), fuentes });
+  } catch {
+    return errores(limite.aborted ? "La búsqueda de OpenRouter superó el tiempo de espera." : "OpenRouter no devolvió una ficha con el formato esperado.", 502);
+  }
 }
