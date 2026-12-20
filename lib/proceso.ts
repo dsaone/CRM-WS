@@ -1,9 +1,10 @@
-import { analizarImagen } from "./multimedia-ia";
+import { analizarImagen, leerMultimedia } from "./multimedia-ia";
+import { generarVoz } from "./voz-openrouter";
 import { recibirArchivo } from "./medios-entrada";
 import { urlFotoArticulo } from "./archivos-crm";
 import { catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
 import { consultaDeTienda, importeTienda, skuDeConsultaCatalogo } from "./tienda";
-import { enviarImagen, escribiendo } from "./actividad-waha";
+import { enviarImagen, enviarVoz, escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
 import { ejecutarAgente, RespuestaDescartada, type SalidaAgente } from "./agente";
@@ -402,6 +403,18 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
       }
       texto = presentar(texto, lead, config, negocio);
 
+      let voz: Foto | null = null;
+      if (porQr && !salida?.consultaPago && lote.mensajes.some(m => m.tipo === "audio")) {
+        const ajuste = leerMultimedia().voz;
+        if (ajuste.activo && ajuste.modelo && ajuste.voz) {
+          voz = await generarVoz(ajuste.modelo, ajuste.voz, texto, senal).catch(error => {
+            if (!senal.aborted) logError("al generar la nota de voz del asistente", error);
+            return null;
+          });
+        }
+      }
+      if (senal.aborted) return;
+
       // Punto sin retorno: a partir de aquí, lo que entre será un lote nuevo.
       if (!(await buzon.empezarEnvio(ejecucion, lote))) return;
       let responderA: string | undefined;
@@ -426,14 +439,16 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
       let wamid: string;
       try {
-        wamid = responderA ? await enviarTexto(lote.telefono, texto, responderA) : await enviarTexto(lote.telefono, texto);
+        if (voz) wamid = await enviarVoz(lote.telefono, voz.datos, voz.mime);
+        else wamid = responderA ? await enviarTexto(lote.telefono, texto, responderA) : await enviarTexto(lote.telefono, texto);
       } catch (error) {
         const e = error instanceof ErrorWhatsApp ? error.explicado : explicar("desconocido");
         const ts = Date.now();
         if (error instanceof ErrorWhatsApp && error.rechazoConfirmado && !salida?.mutaciones.length) {
           await guardarMutaciones([{ t: "mensaje", leadId, mensaje: { id: `rechazo-${ultimo.wamid.startsWith("wamid.prueba.") ? "waha" : "meta"}-${lote.loteId}`, de: "agente", texto, ts, entrega: "fallido", fallo: e.titulo } }]);
         } else {
-          await guardarMutaciones([{ t: "actividad", leadId, id: `fallo-${leadId}-${ts}`, texto: `No se ha podido contestar: ${e.titulo}`, ts }]);
+          const detalle = voz ? "WhatsApp no confirmó la nota de voz. Comprueba el chat antes de reenviar." : e.titulo;
+          await guardarMutaciones([{ t: "actividad", leadId, id: `fallo-${leadId}-${ts}`, texto: `No se ha podido contestar: ${detalle}`, ts }]);
         }
         if (nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: e.codigo, texto: e.titulo });
         logError(`al contestar a ${lead.nombre}`, error);
@@ -446,6 +461,7 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         ...(fallo ? [{ t: "actividad", leadId, id: `fallo-modelo-${leadId}-${ts}`, texto: `El asistente envió una respuesta de respaldo. ${fallo.titulo}`, ts } satisfies Mutacion] : []),
         ...(fallo ? [] : respuestaPrimera(ts)),
       ]);
+      if (voz && wamid) await guardarArchivoChat(leadId, wamid, voz).catch(error => logError("al guardar la nota de voz enviada", error));
       if (fallo && nuevo) avisarLlegadaFallida({ leadId, nombre: nombreDePila(lead.nombre), codigo: fallo.codigo, texto: fallo.titulo });
 
       if (salida?.mostrarArticulos?.length && !senal.aborted) {

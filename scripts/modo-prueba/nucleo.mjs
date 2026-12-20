@@ -251,7 +251,7 @@ export async function arrancarNucleo(o) {
           await conexion.actividad?.(d.telefono, d.estado, d.turno, ids);
           return json(200, {ok:true});
         }
-        if (!conexion.voz || !["audio/webm","audio/ogg","audio/mp4"].includes(d.mime) || typeof d.datos !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(d.datos)) return json(400, {});
+        if (!conexion.voz || !["audio/webm","audio/ogg","audio/mp4","audio/mpeg"].includes(d.mime) || typeof d.datos !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(d.datos)) return json(400, {});
         const id = await conexion.voz(d.telefono, d.datos, d.mime).catch(() => null);
         return id ? json(200, { id: wamidDe(id) }) : json(502, errorGraph("WAHA no confirmó el audio"));
       }

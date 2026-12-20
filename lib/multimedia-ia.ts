@@ -15,14 +15,14 @@ export type AjusteMultimedia = {
   vocabulario?: string;
   motor?: MotorAudio;
 };
-type Config = Record<CanalMultimedia, AjusteMultimedia>;
+type Config = Record<CanalMultimedia, AjusteMultimedia> & { voz: { activo: boolean; modelo: string; voz: string } };
 const defecto = (modelo: string): AjusteMultimedia => ({ activo: false, modelo, origen: "general" });
 
 export function leerMultimedia(): Config {
-  const d: Config = { imagen: defecto(""), audio: defecto("openai/whisper-1") };
+  const d: Config = { imagen: defecto(""), audio: defecto("openai/whisper-1"), voz: { activo: false, modelo: "", voz: "" } };
   try {
     const guardado = JSON.parse(Buffer.from(process.env.CRM_MULTIMEDIA ?? "", "base64url").toString("utf8"));
-    return { imagen: { ...d.imagen, ...guardado.imagen }, audio: { ...d.audio, ...guardado.audio } };
+    return { imagen: { ...d.imagen, ...guardado.imagen }, audio: { ...d.audio, ...guardado.audio }, voz: { ...d.voz, ...guardado.voz } };
   } catch { return d; }
 }
 
@@ -37,6 +37,7 @@ export function vistaMultimedia(c = leerMultimedia()) {
     audio: { ...vista(c.audio), motor: c.audio.motor ?? "openrouter", vocabulario: c.audio.vocabulario ?? "" },
     tieneGeneral: !!claveMultimedia(defecto("")),
     whisperLocalDisponible: !!urlWhisperLocal(),
+    voz: { activo: c.voz.activo, modelo: c.voz.modelo, voz: c.voz.voz },
   };
 }
 

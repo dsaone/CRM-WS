@@ -1,13 +1,14 @@
 "use client";
 
-import { ImagePlus, Mic, RefreshCw } from "lucide-react";
+import { ImagePlus, Mic, RefreshCw, Volume2 } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { MAX_PROMPT_IMAGEN, MAX_VOCABULARIO_AUDIO, MODELO_WHISPER_LOCAL, PROMPT_IMAGEN_PREDETERMINADO, type MotorAudio } from "@/lib/multimedia-ajustes";
 import { confirmar } from "../confirmaciones";
 
 type Canal = "imagen" | "audio";
 type Estado = { activo: boolean; modelo: string; origen: "general" | "propia"; tieneClave: boolean; prompt?: string; vocabulario?: string; motor?: MotorAudio };
-type Config = { imagen: Estado; audio: Estado; tieneGeneral: boolean; whisperLocalDisponible: boolean };
+type EstadoVoz = { activo: boolean; modelo: string; voz: string };
+type Config = { imagen: Estado; audio: Estado; voz: EstadoVoz; tieneGeneral: boolean; whisperLocalDisponible: boolean };
 type Modelo = { id: string; nombre: string };
 const CAMPO = "mt-1 w-full rounded-lg border border-linea px-3 py-2 text-sm font-normal";
 
@@ -121,6 +122,99 @@ function CanalEditor({ canal, estado, general, whisperLocalDisponible, alGuardar
   );
 }
 
+function EditorVoz({ estado, general, alGuardar }: { estado: EstadoVoz; general: boolean; alGuardar: (c: Config) => void }) {
+  const [ajuste, setAjuste] = useState(estado);
+  const [modelos, setModelos] = useState<(Modelo & { voces: string[] })[]>([]);
+  const [cargando, setCargando] = useState(false);
+  const [ocupado, setOcupado] = useState<"muestra" | "guardar" | null>(null);
+  const [mensaje, setMensaje] = useState("");
+  const [muestra, setMuestra] = useState("");
+  const voces = modelos.find(m => m.id === ajuste.modelo)?.voces ?? [];
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    setMensaje("");
+    try {
+      const r = await fetch("/api/multimedia/voz", { cache: "no-store" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error);
+      setModelos(d);
+    } catch (e) {
+      setMensaje(e instanceof Error ? e.message : "No se pudo cargar el catálogo de voz.");
+    } finally { setCargando(false); }
+  }, []);
+  useEffect(() => { if (general) void cargar(); }, [cargar, general]);
+  useEffect(() => () => { if (muestra) URL.revokeObjectURL(muestra); }, [muestra]);
+
+  async function enviar(accion: "muestra" | "guardar") {
+    if (ocupado) return;
+    setOcupado(accion);
+    setMensaje("");
+    if (accion === "muestra") setMuestra("");
+    try {
+      const r = await fetch("/api/multimedia/voz", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...ajuste, accion }),
+      });
+      if (!r.ok) throw new Error((await r.json()).error || "No se pudo completar la operación.");
+      if (accion === "muestra") setMuestra(URL.createObjectURL(await r.blob()));
+      else {
+        const d = await r.json();
+        setAjuste(d.voz);
+        alGuardar(d);
+        confirmar("Respuestas por voz guardadas");
+      }
+    } catch (e) {
+      setMensaje(e instanceof Error ? e.message : "No se pudo completar la operación.");
+    } finally { setOcupado(null); }
+  }
+
+  const seleccionValida = general && voces.includes(ajuste.voz);
+  return <form onSubmit={e => { e.preventDefault(); void enviar("guardar"); }} className="space-y-3 rounded-xl border border-linea bg-white p-4 sm:col-span-2">
+    <h3 className="flex items-center gap-2 text-sm font-semibold"><Volume2 className="size-4" aria-hidden />Respuestas por nota de voz</h3>
+    <label className="block text-sm"><input type="checkbox" disabled={!!ocupado} checked={ajuste.activo}
+      onChange={e => setAjuste({ ...ajuste, activo: e.target.checked })} /> Responder por voz cuando el cliente envíe audio</label>
+    <p className="text-xs text-secundario">{general
+      ? "Usa la clave general de OpenRouter. Los datos de pago se envían por escrito."
+      : "Configura la clave general de OpenRouter para usar esta función."}</p>
+    <div className="grid gap-3 sm:grid-cols-2">
+      <label className="block text-sm font-medium">Modelo de voz
+        <select className={CAMPO} value={ajuste.modelo} disabled={cargando || !!ocupado} onChange={e => {
+          setAjuste({ ...ajuste, modelo: e.target.value, voz: "" });
+          setMuestra("");
+        }}>
+          <option value="">{cargando ? "Cargando modelos…" : "Selecciona un modelo"}</option>
+          {ajuste.modelo && !modelos.some(m => m.id === ajuste.modelo) && <option value={ajuste.modelo}>{ajuste.modelo}</option>}
+          {modelos.map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}
+        </select>
+      </label>
+      <label className="block text-sm font-medium">Voz
+        <input className={CAMPO} list="voces-openrouter" value={ajuste.voz} disabled={!voces.length || !!ocupado}
+          placeholder="Busca por nombre o código" onChange={e => {
+            setAjuste({ ...ajuste, voz: e.target.value });
+            setMuestra("");
+          }} />
+        <datalist id="voces-openrouter">{voces.map(voz => <option key={voz} value={voz} />)}</datalist>
+      </label>
+    </div>
+    <div className="flex flex-wrap gap-2">
+      <button type="button" onClick={() => void cargar()} disabled={!general || cargando || !!ocupado}
+        className="min-h-9 rounded-lg border border-linea px-3 text-xs font-medium disabled:opacity-50">Actualizar modelos</button>
+      <button type="button" onClick={() => void enviar("muestra")} disabled={!seleccionValida || !!ocupado}
+        className="min-h-9 rounded-lg border border-linea px-3 text-xs font-medium disabled:opacity-50">
+        {ocupado === "muestra" ? "Generando…" : "Escuchar muestra"}
+      </button>
+      <button disabled={!!ocupado || (ajuste.activo && !seleccionValida)}
+        className="min-h-9 rounded-lg bg-tinta px-3 text-xs font-medium text-white disabled:opacity-50">
+        {ocupado === "guardar" ? "Guardando…" : "Guardar"}
+      </button>
+    </div>
+    <p className="text-xs text-secundario">La muestra usa saldo de OpenRouter y se reproduce aquí.</p>
+    {muestra && <audio controls className="w-full max-w-sm" src={muestra} aria-label="Muestra de voz" />}
+    {mensaje && <p role="status" className="text-xs text-error-texto">{mensaje}</p>}
+  </form>;
+}
+
 export function AjustesMultimedia() {
   const [config, setConfig] = useState<Config | null>(null);
   const [fallo, setFallo] = useState(false);
@@ -139,6 +233,7 @@ export function AjustesMultimedia() {
     {config ? <div className="grid gap-3 sm:grid-cols-2">
       <CanalEditor canal="imagen" estado={config.imagen} general={config.tieneGeneral} alGuardar={setConfig} />
       <CanalEditor canal="audio" estado={config.audio} general={config.tieneGeneral} whisperLocalDisponible={config.whisperLocalDisponible} alGuardar={setConfig} />
+      <EditorVoz estado={config.voz} general={config.tieneGeneral} alGuardar={setConfig} />
     </div> : fallo ? <button type="button" onClick={() => void cargar()} className="text-sm underline">Volver a cargar los ajustes multimedia</button>
       : <p className="text-sm text-secundario">Cargando ajustes…</p>}
   </section>;

@@ -67,7 +67,12 @@ vi.mock("./whatsapp", async (original) => ({
 
 vi.mock("./aviso", () => ({ avisarComercial: vi.fn(async () => undefined) }));
 vi.mock("./medios-entrada", () => ({ recibirArchivo: vi.fn(async () => null) }));
-vi.mock("./tienda-db", () => ({ catalogoTienda: vi.fn(async () => []) }));
+vi.mock("./tienda-db", () => ({ catalogoTienda: vi.fn(async () => []), guardarArchivoChat: vi.fn(async () => {}) }));
+vi.mock("./voz-openrouter", () => ({ generarVoz: vi.fn() }));
+vi.mock("./actividad-waha", async original => ({
+  ...(await original<typeof import("./actividad-waha")>()),
+  enviarVoz: vi.fn(async () => "wamid.prueba.respuesta-voz"),
+}));
 vi.mock("./transcripcion", () => ({ transcribir: vi.fn(async () => "") }));
 vi.mock("./configuracion-servidor", () => ({ configuracionActiva: vi.fn() }));
 vi.mock("./agente", async original => ({
@@ -88,6 +93,9 @@ const { ErrorWhatsApp, enviarTexto, marcarLeido } = await import("./whatsapp");
 const { enmascararTelefono, idDeLead } = await import("./negocio");
 const { procesarLote } = await import("./proceso");
 const { transcribir } = await import("./transcripcion");
+const { enviarVoz } = await import("./actividad-waha");
+const { generarVoz } = await import("./voz-openrouter");
+const { guardarArchivoChat } = await import("./tienda-db");
 
 // ---- Escenario ----
 
@@ -158,11 +166,40 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it.each(["voz", "fallo-generacion", "envio-incierto", "texto"])("responde a la entrada con voz configurable (%s)", async caso => {
+    existente();
+    const audio = { datos: "SUQz", mime: "audio/mpeg" };
+    vi.stubEnv("CRM_MULTIMEDIA", Buffer.from(JSON.stringify({
+      voz: { activo: true, modelo: "prueba/voz", voz: "es" },
+    })).toString("base64url"));
+    if (caso === "fallo-generacion") vi.mocked(generarVoz).mockRejectedValueOnce(new Error("Sin saldo"));
+    else vi.mocked(generarVoz).mockResolvedValueOnce(audio);
+    if (caso === "envio-incierto") vi.mocked(enviarVoz).mockRejectedValueOnce(new Error("Tiempo agotado"));
+    if (caso === "texto") {
+      await procesar(lote("¿Cuánto cuesta?", { wamid: "wamid.prueba.texto" }));
+      expect(generarVoz).not.toHaveBeenCalled();
+    } else {
+      vi.mocked(transcribir).mockResolvedValueOnce("¿Cuánto cuesta?");
+      await procesar(lote("(audio)", { wamid: "wamid.prueba.audio", tipo: "audio", mediaId: "voz-de-prueba" }));
+      expect(generarVoz).toHaveBeenCalledTimes(1);
+    }
+    expect(enviarTexto).toHaveBeenCalledTimes(caso === "texto" || caso === "fallo-generacion" ? 1 : 0);
+    expect(enviarVoz).toHaveBeenCalledTimes(caso === "voz" || caso === "envio-incierto" ? 1 : 0);
+    if (caso === "voz") {
+      expect(guardarArchivoChat).toHaveBeenCalledWith(LEAD_ID, "wamid.prueba.respuesta-voz", audio);
+      expect(leadGuardado()?.mensajes.at(-1)?.texto).toBe("¡Hola! ¿Qué quieres reformar?");
+    }
+    if (caso === "envio-incierto") expect([...bd.actividad.values()].join(" ")).toContain("WhatsApp no confirmó la nota");
+  });
+
   it("continúa en el mismo chat al cambiar el perfil activo", async () => {
     const antes = existente();
     vi.mocked(configuracionActiva).mockResolvedValue({ ...configuracion(), perfil: { ...PERFIL, id: "otro-perfil" } });

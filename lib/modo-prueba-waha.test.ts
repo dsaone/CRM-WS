@@ -134,6 +134,10 @@ describe("el puente con WAHA (contra un WAHA de mentira)", () => {
     expect((await pedir("/graph/voz",voz)).status).toBe(200);
     expect(llamadasA("/api/sendVoice")).toHaveLength(1);
     expect(llamadasA("/api/sendVoice")[0].cuerpo).toMatchObject({chatId:CLIENTE+"@c.us",convert:true,file:{data:voz.datos}});
+    expect((await pedir("/graph/voz", { ...voz, datos: "SUQz", mime: "audio/mpeg" })).status).toBe(200);
+    expect(llamadasA("/api/sendVoice").at(-1)?.cuerpo).toMatchObject({
+      chatId: CLIENTE + "@c.us", convert: true, file: { data: "SUQz", mimetype: "audio/mpeg", filename: "voz.mp3" },
+    });
     expect(llamadasA("/api/sendText")).toHaveLength(0);
   });
 

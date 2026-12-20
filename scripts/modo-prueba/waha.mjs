@@ -488,7 +488,7 @@ export async function crearConexionWaha(eventos, o) {
     },
     async voz(telefono, datos, mime) {
       const chatId = chatPara(telefono);
-      const file = { data: datos, mimetype: mime, filename: "voz." + mime.split("/")[1] };
+      const file = { data: datos, mimetype: mime, filename: "voz." + (mime === "audio/mpeg" ? "mp3" : mime.split("/")[1]) };
       try {
         return recordarEnvio(await apiBien("POST", "/api/sendVoice", {session: SESION, chatId, file, convert: true}, TIEMPO_ENVIO_MS));
       } finally { fin(chatId); }
