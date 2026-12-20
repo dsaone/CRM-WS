@@ -4,7 +4,8 @@ import { recibirArchivo } from "./medios-entrada";
 import { urlFotoArticulo } from "./archivos-crm";
 import { articuloVisiblePorSku, catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
 import { consultaDeTienda, detalleArticulo, disponibleArticulo, esArticuloDemo, importeTienda, skuDeConsultaCatalogo } from "./tienda";
-import { abrirOportunidad, registrarOfertaEnviada } from "./ventas-db";
+import { abrirOportunidad, registrarOfertaEnviada, vincularComprobantesEntrantes } from "./ventas-db";
+import { detectarComprobantes } from "./comprobantes";
 import { esPromptTienda } from "./prompt-tienda";
 import { enviarImagen, enviarVoz, escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
@@ -222,6 +223,24 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
         }
       } catch (error) { logError("al registrar la oportunidad del catálogo", error); }
     }
+    let comprobanteRegistrado = false;
+    if (lead.estado !== "spam" && !pideBaja(textoNuevo) && !pideBorrarDatos(textoNuevo)) {
+      const entradas = new Set(entrantes.map(e => e.mensaje.id));
+      const comprobantes = detectarComprobantes(lead.mensajes.filter(m => entradas.has(m.id)), lead.mensajes);
+      if (comprobantes.length) {
+        try {
+          const registro = skuConsultado && !oportunidad?.articuloId ? "sin-oportunidad"
+            : await vincularComprobantesEntrantes(leadId, comprobantes, oportunidad?.articuloId);
+          comprobanteRegistrado = registro === "registrado";
+          if (registro === "ambiguo" || registro === "sin-oportunidad") {
+            await guardarMutaciones([{ t: "actividad", leadId, id: "comprobante-sin-vincular-" + comprobantes[0],
+              texto: registro === "ambiguo" ? "Comprobante recibido. Hay varias oportunidades posibles. Vincúlalo desde Ventas."
+                : "Comprobante recibido. No hay una oportunidad con artículo y monto a la que se pueda vincular.",
+              ts: Date.now() }]);
+          }
+        } catch (error) { logError("al vincular el comprobante entrante", error); }
+      }
+    }
 
     /** La primera respuesta a un lead de WhatsApp que ha llegado en este lote: lo que tardó en contestar. */
     const respuestaPrimera = (ts: number): Mutacion[] =>
@@ -369,7 +388,12 @@ export async function procesarLote(lote: Lote, ejecucion: Ejecucion): Promise<vo
 
       const nombreEnAudio = !declaracion && entrantes.filter(e => e.audio && e.entendido)
         .map(e => nombreDePresentacion(e.mensaje.texto)).findLast(Boolean);
-      if (nombreEnAudio && nombreEnAudio.toLocaleLowerCase("es") !== lead.nombre.toLocaleLowerCase("es")) {
+      if (comprobanteRegistrado) {
+        texto = "Recibimos tu comprobante. El equipo revisará el pago y te avisará cuando lo haya confirmado.";
+        const motivoPago = "Validar un pago o comprobante";
+        salida = { texto, mutaciones: [{ t: "estado", leadId, estado: "persona", ts: Date.now(), motivo: motivoPago }],
+          eventos: [], persona: motivoPago };
+      } else if (nombreEnAudio && nombreEnAudio.toLocaleLowerCase("es") !== lead.nombre.toLocaleLowerCase("es")) {
         texto = "¿Me confirmas por escrito tu nombre y apellido? Puedes responder «Mi nombre es…» y añadir tu nombre completo.";
       } else if (!entrantes.some((e) => e.entendido)) {
         const soloAudios = entrantes.every((e) => e.audio);

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { abrir } from "./bd";
+import type { Consultas } from "./conexion";
 import type { EtapaVenta, Oportunidad } from "./ventas";
 
 export class ErrorVenta extends Error {}
@@ -57,6 +58,38 @@ export async function registrarOfertaEnviada(id: string, importe: number) {
     WHERE id=$1 AND etapa IN ('nueva','interes') AND articulo_id IS NOT NULL`, [id, importe, Date.now()]);
 }
 
+async function asociarImagen(c: Consultas, o: Fila, mensajeId: string, referencia: string, ahora: number) {
+  const insertados = await c.ejecutar(`INSERT INTO comprobantes_crm (oportunidad_id, lead_id, mensaje_id, referencia, registrado_en)
+    SELECT $1, m.lead_id, m.id, $4, $5 FROM mensajes m
+    JOIN archivos_crm f ON f.id=m.adjunto->>'id' AND f.lead_id=m.lead_id
+    WHERE m.lead_id=$2 AND m.id=$3 AND m.de='cliente' AND f.mime LIKE 'image/%'
+    ON CONFLICT (lead_id,mensaje_id) DO NOTHING`, [o.id, o.lead_id, mensajeId, referencia, ahora]);
+  if (insertados) return "nuevo";
+  const [previo] = await c.filas<{ oportunidad_id: string }>("SELECT oportunidad_id FROM comprobantes_crm WHERE lead_id=$1 AND mensaje_id=$2", [o.lead_id, mensajeId]);
+  return previo?.oportunidad_id === o.id ? "existente" : previo ? "otra" : "invalido";
+}
+
+export async function vincularComprobantesEntrantes(leadId: string, ids: string[], articuloId?: string | null) {
+  if (!ids.length) return "ninguno";
+  return (await abrir()).transaccion(async c => {
+    await c.filas("SELECT id FROM leads WHERE id=$1 FOR UPDATE", [leadId]);
+    const candidatas = await c.filas<Fila>(`SELECT id, lead_id, articulo_id, etapa, importe, resultado FROM oportunidades_crm
+      WHERE lead_id=$1 AND articulo_id IS NOT NULL
+        AND etapa IN ('interes','oferta','pago') AND ($2::text IS NULL OR articulo_id=$2)
+      ORDER BY id FOR UPDATE`, [leadId, articuloId ?? null]);
+    if (candidatas.length !== 1) return candidatas.length ? "ambiguo" : "sin-oportunidad";
+    const o = candidatas[0];
+    const ahora = Date.now();
+    let nuevo = false;
+    for (const id of new Set(ids)) {
+      nuevo = (await asociarImagen(c, o, id, "", ahora)) === "nuevo" || nuevo;
+    }
+    if (!nuevo) return "ninguno";
+    await c.ejecutar("UPDATE oportunidades_crm SET etapa='pago', actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
+    return "registrado";
+  });
+}
+
 export type CambioVenta =
   | { accion: "avanzar"; id: string; etapa: "nueva" | "interes" | "oferta" | "pago"; importe?: number }
   | { accion: "vincular"; id: string; articuloId: string }
@@ -81,24 +114,17 @@ export async function cambiarOportunidad(d: CambioVenta) {
       if (d.etapa !== "nueva" && !o.articulo_id) throw new ErrorVenta("Vincula un artículo antes de avanzar.");
       const importe = d.importe ?? o.importe;
       if (["oferta","pago"].includes(d.etapa) && importe === null) throw new ErrorVenta("Indica el monto acordado.");
-      if (o.etapa === "pago" && (importe !== o.importe || d.etapa !== "pago") &&
+      if (o.etapa === "pago" && ((o.importe !== null && importe !== o.importe) || d.etapa !== "pago") &&
           (await c.filas("SELECT 1 FROM comprobantes_crm WHERE oportunidad_id=$1 LIMIT 1", [o.id])).length) {
         throw new ErrorVenta("Ya hay un comprobante registrado. Conserva la etapa y el importe mientras revisas el pago.");
       }
       await c.ejecutar("UPDATE oportunidades_crm SET etapa=$2, importe=$3, actualizado_en=$4 WHERE id=$1", [o.id, d.etapa, importe, ahora]);
     } else if (d.accion === "comprobante") {
       if (o.etapa !== "pago") throw new ErrorVenta("Pasa la oportunidad a Pendiente de pago.");
-      if (!(await c.filas(`SELECT 1 FROM mensajes m JOIN archivos_crm f ON f.id=m.adjunto->>'id' AND f.lead_id=m.lead_id
-        WHERE m.lead_id=$1 AND m.id=$2 AND m.de='cliente' AND f.mime LIKE 'image/%'`, [o.lead_id, d.mensajeId])).length) {
-        throw new ErrorVenta("Selecciona una imagen recibida en el chat de este cliente.");
-      }
-      const insertados = await c.ejecutar(`INSERT INTO comprobantes_crm (oportunidad_id, lead_id, mensaje_id, referencia, registrado_en)
-        VALUES ($1,$2,$3,$4,$5) ON CONFLICT (lead_id,mensaje_id) DO NOTHING`, [o.id, o.lead_id, d.mensajeId, d.referencia, ahora]);
-      if (!insertados) {
-        const [previo] = await c.filas<{ oportunidad_id: string }>("SELECT oportunidad_id FROM comprobantes_crm WHERE lead_id=$1 AND mensaje_id=$2", [o.lead_id,d.mensajeId]);
-        if (previo?.oportunidad_id !== o.id) throw new ErrorVenta("La imagen ya está registrada en otra oportunidad.");
-        return;
-      }
+      const estado = await asociarImagen(c, o, d.mensajeId, d.referencia, ahora);
+      if (estado === "invalido") throw new ErrorVenta("Selecciona una imagen recibida en el chat de este cliente.");
+      if (estado === "otra") throw new ErrorVenta("La imagen ya está registrada en otra oportunidad.");
+      if (estado === "existente") return;
       await c.ejecutar("UPDATE oportunidades_crm SET actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
     } else if (d.accion === "confirmar") {
       if (o.etapa !== "pago" || !o.articulo_id || o.importe === null ||

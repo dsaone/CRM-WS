@@ -84,7 +84,7 @@ export async function analizarImagen(a: Foto): Promise<string> {
   const r = await fetch(BASE + "/chat/completions", {
     method: "POST", headers: { Authorization: "Bearer " + clave, "Content-Type": "application/json" },
     body: JSON.stringify({ model: cfg.modelo, max_tokens: 400, messages: [
-      { role: "system", content: instrucciones },
+      { role: "system", content: instrucciones + "\nSi la imagen muestra claramente un comprobante de un pago realizado, descríbelo como «comprobante de pago» e indica si se ve importe o referencia de transacción, sin transcribir números de cuenta ni declarar que el abono está validado. Si el documento no es claro, expresa la incertidumbre." },
       { role: "user", content: [{ type: "image_url", image_url: { url: "data:" + a.mime + ";base64," + a.datos.replace(/\s/g, "") } }] },
     ] }),
     signal: AbortSignal.timeout(20000), redirect: "error",

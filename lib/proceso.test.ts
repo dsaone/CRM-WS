@@ -70,7 +70,11 @@ vi.mock("./medios-entrada", () => ({ recibirArchivo: vi.fn(async () => null) }))
 vi.mock("./tienda-db", () => ({
   catalogoTienda: vi.fn(async () => []), articuloVisiblePorSku: vi.fn(async () => null), guardarArchivoChat: vi.fn(async () => {}),
 }));
-vi.mock("./ventas-db", () => ({ abrirOportunidad: vi.fn(async () => "op-1"), registrarOfertaEnviada: vi.fn(async () => {}) }));
+vi.mock("./ventas-db", () => ({
+  abrirOportunidad: vi.fn(async () => "op-1"),
+  registrarOfertaEnviada: vi.fn(async () => {}),
+  vincularComprobantesEntrantes: vi.fn(async () => "ninguno"),
+}));
 vi.mock("./voz-openrouter", () => ({ generarVoz: vi.fn() }));
 vi.mock("./actividad-waha", async original => ({
   ...(await original<typeof import("./actividad-waha")>()),
@@ -101,7 +105,8 @@ const { enviarVoz, enviarImagen } = await import("./actividad-waha");
 const { leerAjustesPagos } = await import("./bd");
 const { generarVoz } = await import("./voz-openrouter");
 const { articuloVisiblePorSku, guardarArchivoChat } = await import("./tienda-db");
-const { abrirOportunidad, registrarOfertaEnviada } = await import("./ventas-db");
+const { abrirOportunidad, registrarOfertaEnviada, vincularComprobantesEntrantes } = await import("./ventas-db");
+const { recibirArchivo } = await import("./medios-entrada");
 
 // ---- Escenario ----
 
@@ -180,6 +185,24 @@ afterEach(() => {
 // ---- Pruebas ----
 
 describe("procesarLote", () => {
+  it.each(["asistente", "equipo", "pausa"])("registra un comprobante entrante aunque cambie quién atiende (%s)", async modo => {
+    existente(modo === "equipo" ? { estado: "persona" } : {});
+    if (modo === "pausa") vi.mocked(configuracionActiva).mockResolvedValue(configuracion(false));
+    vi.mocked(recibirArchivo).mockResolvedValueOnce({ mime: "image/jpeg", datos: "/9j/" });
+    vi.mocked(guardarArchivoChat).mockImplementationOnce(async (id, mensajeId) => {
+      const guardado = bd.leads.get(id)?.mensajes.find(m => m.id === mensajeId);
+      if (guardado) guardado.adjunto = { id: "foto-guardada", mime: "image/jpeg" };
+    });
+    vi.mocked(vincularComprobantesEntrantes).mockResolvedValueOnce("registrado");
+    await procesar(lote("Adjunto el comprobante", { tipo: "imagen", mediaId: "foto", wamid: "wamid.prueba.recibo" }));
+    expect(vincularComprobantesEntrantes).toHaveBeenCalledWith(LEAD_ID, ["wamid.prueba.recibo"], undefined);
+    expect(ejecutarAgente).not.toHaveBeenCalled();
+    if (modo === "asistente") {
+      expect(enviados()[0]).toContain("El equipo revisará el pago");
+      expect(leadGuardado()?.estado).toBe("persona");
+    } else expect(enviarTexto).not.toHaveBeenCalled();
+  });
+
   it.each([true,false])("vincula el SKU y avanza a oferta solo si WhatsApp confirma el envío (%s)", async enviado => {
     existente();
     const articulo = { id: "equipo-1", sku: "CP-01", nombre: "ASUS VivoBook", categoria: "Computadoras",

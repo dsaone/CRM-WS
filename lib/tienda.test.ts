@@ -9,10 +9,24 @@ import { analizarImagen, modelosMultimedia, vistaMultimedia } from "./multimedia
 import { prepararArchivo, urlFotoArticulo } from "./archivos-crm";
 import { buscarArticulos, consultaDeArticulo, detalleArticulo, respuestaConsultaDeArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
 import { articuloVisible, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
-import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnviada } from "./ventas-db";
+import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnviada, vincularComprobantesEntrantes } from "./ventas-db";
+import { detectarComprobantes } from "./comprobantes";
 import { GET as apiVentas } from "@/app/api/ventas/route";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it("reconoce fotos de comprobantes por caption, descripción visual o mensaje contiguo, sin asumir que cualquier foto sea un pago", () => {
+  const base = { id: "img", de: "cliente" as const, ts: 2000, adjunto: { id: "foto", mime: "image/jpeg" } };
+  const declara = { id: "texto", de: "cliente" as const, ts: 1000, texto: "Ya transferí" };
+  const imagen = { ...base, texto: "(foto)" };
+  expect(detectarComprobantes([imagen], [imagen])).toEqual([]);
+  expect(detectarComprobantes([{ ...base, texto: "Adjunto el comprobante de pago" }], [])).toEqual(["img"]);
+  expect(detectarComprobantes([{ ...base, texto: "(foto) [Descripción automática de la imagen: Comprobante de pago con importe y referencia.]" }], [])).toEqual(["img"]);
+  expect(detectarComprobantes([imagen], [declara, imagen])).toEqual(["img"]);
+  expect(detectarComprobantes([{ ...declara, ts: 3000 }], [imagen, { ...declara, ts: 3000 }])).toEqual(["img"]);
+  expect(detectarComprobantes([declara, imagen, { ...imagen, id: "otra" }], [])).toEqual([]);
+  expect(detectarComprobantes([{ ...base, texto: "¿Dónde envío el comprobante?" }], [])).toEqual([]);
+});
 
 it("vincula oportunidades por artículo y exige revisión humana antes de cerrar ganada", async () => {
   const lead = crearLead({ telefono: "18095550116", perfilId: "ventas", perfilNombre: "Tienda", nombre: "Cliente de prueba", origen: "whatsapp" });
@@ -31,10 +45,13 @@ it("vincula oportunidades por artículo y exige revisión humana antes de cerrar
   expect(otro).not.toBe(id);
   expect((await oportunidades()).find(o => o.id === id)).toMatchObject({ articulo: a.nombre, etapa: "interes" });
   await registrarOfertaEnviada(id, a.precio);
-  await cambiarOportunidad({ accion: "avanzar", id, etapa: "pago" });
+  await registrarOfertaEnviada(otro, b.precio);
   await expect(cambiarOportunidad({ accion: "confirmar", id })).rejects.toThrow("comprobante");
   const fotos = await (await apiVentas(new Request("https://tienda.test/api/ventas?comprobantes=" + id))).json();
   expect(fotos[0]).toMatchObject({ mensajeId: texto.id });
+  expect(await vincularComprobantesEntrantes(lead.id, [texto.id])).toBe("ambiguo");
+  expect(await vincularComprobantesEntrantes(lead.id, [texto.id], a.id)).toBe("registrado");
+  expect(await vincularComprobantesEntrantes(lead.id, [texto.id], a.id)).toBe("ninguno");
   const comprobante = { accion: "comprobante" as const, id, mensajeId: texto.id, referencia: "Referencia de prueba" };
   await Promise.all([cambiarOportunidad(comprobante), cambiarOportunidad(comprobante)]);
   const pendiente = (await oportunidades()).find(o => o.id === id)!;

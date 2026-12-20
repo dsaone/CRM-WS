@@ -110,7 +110,8 @@ function DetalleVenta({ o, articulos, operar, ocupado }: {
         {o.comprobantes.length > 0 && <div className="space-y-2 rounded-lg border border-linea p-3">
           <p className="text-sm font-medium">Por verificar{ o.importe !== null ? " · " + importeTienda(o.importe) : ""}</p>
           <label className="block text-sm"><input type="checkbox" checked={verificado} onChange={e => setVerificado(e.target.checked)} /> Verifiqué el abono en el medio de pago.</label>
-          <button className={PRINCIPAL} disabled={ocupado || !verificado}
+          {o.importe === null && <p className="text-xs text-secundario">Guarda el monto acordado antes de confirmar.</p>}
+          <button className={PRINCIPAL} disabled={ocupado || !verificado || o.importe === null}
             onClick={() => void operar({ accion: "confirmar", id: o.id, revisado: verificado })}>Confirmar pago</button>
         </div>}
       </>}
@@ -147,6 +148,8 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
     void cargar().catch(e => setError(e.message));
     void fetch("/api/articulos", { cache: "no-store" }).then(datos)
       .then(v => setArticulos(v.articulos)).catch(e => setError(e.message));
+    const reloj = setInterval(() => { if (document.visibilityState === "visible") void cargar().catch(() => {}); }, 12000);
+    return () => clearInterval(reloj);
   }, [cargar]);
 
   async function operar(v: object) {
