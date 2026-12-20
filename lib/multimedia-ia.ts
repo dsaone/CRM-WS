@@ -15,14 +15,17 @@ export type AjusteMultimedia = {
   vocabulario?: string;
   motor?: MotorAudio;
 };
-type Config = Record<CanalMultimedia, AjusteMultimedia> & { voz: { activo: boolean; modelo: string; voz: string } };
+type Config = Record<CanalMultimedia, AjusteMultimedia> & {
+  voz: { activo: boolean; modelo: string; voz: string };
+  catalogo: { modelo: string; web: boolean };
+};
 const defecto = (modelo: string): AjusteMultimedia => ({ activo: false, modelo, origen: "general" });
 
 export function leerMultimedia(): Config {
-  const d: Config = { imagen: defecto(""), audio: defecto("openai/whisper-1"), voz: { activo: false, modelo: "", voz: "" } };
+  const d: Config = { imagen: defecto(""), audio: defecto("openai/whisper-1"), voz: { activo: false, modelo: "", voz: "" }, catalogo: { modelo: "", web: true } };
   try {
     const guardado = JSON.parse(Buffer.from(process.env.CRM_MULTIMEDIA ?? "", "base64url").toString("utf8"));
-    return { imagen: { ...d.imagen, ...guardado.imagen }, audio: { ...d.audio, ...guardado.audio }, voz: { ...d.voz, ...guardado.voz } };
+    return { imagen: { ...d.imagen, ...guardado.imagen }, audio: { ...d.audio, ...guardado.audio }, voz: { ...d.voz, ...guardado.voz }, catalogo: { ...d.catalogo, ...guardado.catalogo } };
   } catch { return d; }
 }
 

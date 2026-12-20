@@ -1,3 +1,5 @@
+import { camposDeCategoria, type TipoCatalogo } from "./ficha-catalogo";
+
 export interface Articulo {
   id: string;
   sku: string;
@@ -8,6 +10,8 @@ export interface Articulo {
   stock: number;
   fotoId: string | null;
   fotosIds?: string[];
+  tipoCatalogo?: TipoCatalogo;
+  especificaciones?: Record<string, string>;
 }
 export interface ArticuloInventario extends Articulo {
   visible: boolean;
@@ -27,6 +31,12 @@ export const importeTienda = (centavos: number) =>
 export const MAX_FOTOS_ARTICULO = 6;
 export const MAX_BYTES_GALERIA = 4_500_000;
 export const esArticuloDemo = (a: Pick<Articulo, "sku">) => a.sku.startsWith("DEMO-");
+export const disponibleArticulo = (a: Articulo) => a.tipoCatalogo === "servicio" || a.stock > 0;
+export const detalleArticulo = (a: Articulo) => [a.descripcion, ...resumenEspecificaciones(a)].filter(Boolean).join("\n");
+export function resumenEspecificaciones(a: Articulo): string[] {
+  const campos = camposDeCategoria(a.categoria);
+  return Object.entries(campos).flatMap(([k, nombre]) => a.especificaciones?.[k] ? [nombre + ": " + a.especificaciones[k]] : []);
+}
 
 export const consultaDeTienda = (negocio: string) => "Hola " + negocio.trim() + ", quisiera información sobre el catálogo.";
 
@@ -50,6 +60,7 @@ export function respuestaConsultaDeArticulo(a: Articulo, texto: string): string 
   if (esArticuloDemo(a)) {
     return ficha + " figura a " + importeTienda(a.precio) + " con " + a.stock + " unidades simuladas. Es un producto de demostración.";
   }
+  if (a.tipoCatalogo === "servicio") return ficha + " figura a " + importeTienda(a.precio) + ". ¿Qué te gustaría saber del servicio?";
   return a.stock > 0
     ? ficha + " está en stock por " + importeTienda(a.precio) + ". ¿Qué te gustaría saber del artículo?"
     : ficha + " está agotado. ¿Quieres que te ayude a buscar una alternativa?";
@@ -69,12 +80,12 @@ const terminos = (s: string): string[] => palabras(s).filter(t => !ignorar.has(t
 export function buscarArticulos(articulos: Articulo[], consulta: string): Articulo[] {
   const sku = skuDeConsultaCatalogo(consulta);
   const exacto = articulos.find(a => coincideSku(a, sku ?? consulta));
-  if (sku || exacto) return exacto && exacto.stock > 0 ? [exacto] : [];
+  if (sku || exacto) return exacto && disponibleArticulo(exacto) ? [exacto] : [];
   const claves = [...new Set(terminos(consulta))];
   if (!claves.length) return [];
-  return articulos.filter(a => a.stock > 0).map(a => {
+  return articulos.filter(disponibleArticulo).map(a => {
     const principal = new Set(terminos(a.sku + " " + a.categoria + " " + a.nombre));
-    const detalle = new Set(terminos(a.descripcion));
+    const detalle = new Set(terminos(detalleArticulo(a)));
     const puntos = claves.reduce((n, t) => n + (principal.has(t) ? 3 : detalle.has(t) ? 1 : 0), 0);
     return { a, puntos };
   }).filter(x => x.puntos > 0).sort((a,b) => b.puntos - a.puntos || a.a.precio - b.a.precio).slice(0, 6).map(x => x.a);

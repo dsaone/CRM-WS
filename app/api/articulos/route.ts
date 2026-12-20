@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ES_ID, MAX_FOTO, prepararArchivo } from "@/lib/archivos-crm";
 import { ErrorInventario, guardarArticulo, leerInventario, registrarMovimiento } from "@/lib/tienda-db";
 import { MAX_BYTES_GALERIA, MAX_FOTOS_ARTICULO } from "@/lib/tienda";
+import { camposDeCategoria, categoriasCatalogo } from "@/lib/ficha-catalogo";
 
 export const dynamic = "force-dynamic";
 const id = z.string().regex(ES_ID);
@@ -12,6 +13,8 @@ const accion = z.discriminatedUnion("accion", [
     accion: z.literal("guardar"), id: id.optional(), sku: z.string().trim().min(1).max(48).regex(/^[^\r\n]+$/).transform(s => s.toUpperCase()),
     nombre: z.string().trim().min(1).max(100), categoria: z.string().trim().min(1).max(60),
     descripcion: z.string().trim().max(2000), visible: z.boolean(), precio,
+    tipoCatalogo: z.enum(["producto", "servicio"]).optional(),
+    especificaciones: z.record(z.string().max(40), z.string().trim().max(240)).optional(),
     foto: archivo.nullish(),
     galeria: z.array(z.union([z.object({ id }), archivo])).max(MAX_FOTOS_ARTICULO).optional(),
     fotosAnteriores: z.array(id).max(MAX_FOTOS_ARTICULO).optional(),
@@ -33,6 +36,10 @@ export async function POST(request: Request) {
   try {
     if (d.accion === "movimiento") await registrarMovimiento(d);
     else {
+      if (d.tipoCatalogo === "servicio" && !categoriasCatalogo.servicio.some(c => c === d.categoria) ||
+          Object.keys(d.especificaciones ?? {}).some(c => !Object.hasOwn(camposDeCategoria(d.categoria), c))) {
+        return Response.json({ error: "Revisa la categoría y sus especificaciones." }, { status: 400 });
+      }
       const foto = d.foto ? prepararArchivo(Buffer.from(d.foto.datos, "base64"), d.foto.mime) : d.foto;
       if (d.foto && !foto) return Response.json({ error: "Usa una imagen JPEG, PNG o WebP de hasta 2,5 MB." }, { status: 400 });
       let bytes = 0;

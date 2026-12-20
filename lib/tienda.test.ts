@@ -2,14 +2,50 @@ import { randomUUID } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
 import { GET as fotoPublica } from "@/app/api/foto-articulo/route";
 import { GET as fotoTienda } from "@/app/api/catalogo/foto/route";
+import { POST as completarFicha } from "@/app/api/articulos/autocompletar/route";
 import { crearLead } from "./negocio";
 import { abrir, guardarMutaciones } from "./bd";
 import { analizarImagen, modelosMultimedia, vistaMultimedia } from "./multimedia-ia";
 import { prepararArchivo, urlFotoArticulo } from "./archivos-crm";
-import { buscarArticulos, consultaDeArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
+import { buscarArticulos, consultaDeArticulo, detalleArticulo, skuDeConsultaCatalogo, urlFotoCatalogo } from "./tienda";
 import { articuloVisible, guardarArchivoChat, guardarArticulo, leerArchivo, leerInventario, registrarMovimiento } from "./tienda-db";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it("guarda color y estado de computadoras y permite consultar servicios sin stock", async () => {
+  const base = { nombre: "Equipo de prueba", descripcion: "", precio: 10000, visible: true };
+  const equipo = await guardarArticulo({ ...base, sku: randomUUID(), categoria: "Computadoras",
+    tipoCatalogo: "producto", especificaciones: { color: "Gris", estado: "Reacondicionado" } });
+  const guardado = (await articuloVisible(equipo.id))!;
+  expect(detalleArticulo(guardado)).toContain("Estado: Reacondicionado\nColor: Gris");
+  const servicio = await guardarArticulo({ ...base, sku: randomUUID(), nombre: "Instalación de Linux",
+    categoria: "Instalación", tipoCatalogo: "servicio", especificaciones: { incluye: "Instalación básica" } });
+  expect(servicio.stock).toBe(0);
+  expect(buscarArticulos([guardado, servicio], "instalación Linux")).toEqual([servicio]);
+});
+
+it("pide fuentes y devuelve una ficha revisable sin rellenar color, estado ni variantes desconocidas", async () => {
+  vi.stubEnv("CRM_IA", "");
+  vi.stubEnv("OPENROUTER_API_KEY", "clave-simulada");
+  vi.stubEnv("CRM_MULTIMEDIA", Buffer.from(JSON.stringify({ catalogo: { modelo: "prueba/modelo", web: true } })).toString("base64url"));
+  const fetchFalso = vi.fn(async () => Response.json({ output: [{ type: "message", content: [{
+    type: "output_text", text: JSON.stringify({ descripcion: "Equipo de 14 pulgadas.", especificaciones: {
+      pantalla: "14 pulgadas", ram: "", color: "Negro", estado: "Nuevo",
+    } }),
+    annotations: [{ type: "url_citation", url: "https://fabricante.example/ficha", title: "Ficha técnica" }],
+  }] }] }));
+  vi.stubGlobal("fetch", fetchFalso);
+  const resultado = await completarFicha(new Request("https://tienda.test/api/articulos/autocompletar", {
+    method: "POST", body: JSON.stringify({ accion: "sugerir", tipo: "producto", nombre: "Equipo de prueba",
+      categoria: "Computadoras", especificaciones: { modelo: "Modelo exacto" } }),
+  }));
+  expect(resultado.status).toBe(200);
+  expect(await resultado.json()).toEqual({
+    descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas" },
+    fuentes: [{ url: "https://fabricante.example/ficha", titulo: "Ficha técnica" }],
+  });
+  expect(fetchFalso).toHaveBeenCalledOnce();
+});
 
 it("conserva la foto anterior, ordena la galería y solo sirve archivos del artículo visible", async () => {
   const foto = prepararArchivo(Buffer.from("89504e470d0a1a0a00", "hex"), "image/png")!;

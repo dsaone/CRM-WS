@@ -104,6 +104,7 @@ export const SECCIONES_CONFIGURACION = [
   { id: "pagos", nombre: "Pagos", ancla: "pagos" },
   { id: "asistente", nombre: "Asistente", ancla: "asistente" },
   { id: "multimedia", nombre: "Multimedia", ancla: "multimedia" },
+  { id: "catalogo", nombre: "Catálogo", ancla: "catalogo" },
   { id: "whatsapp", nombre: "WhatsApp", ancla: "conexiones" },
   { id: "agenda", nombre: "Agenda", ancla: "horario" },
   { id: "datos", nombre: "Datos", ancla: "datos" },

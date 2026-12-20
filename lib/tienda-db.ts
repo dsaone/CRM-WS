@@ -6,6 +6,7 @@ import type { Articulo, ArticuloInventario, Inventario } from "./tienda";
 interface FilaArticulo {
   id: string; sku: string; nombre: string; categoria: string; descripcion: string;
   precio: number; stock: number; foto_id: string | null; fotos_ids: string[]; valor_stock: number; visible: boolean;
+  tipo_catalogo: NonNullable<Articulo["tipoCatalogo"]>; especificaciones: Record<string, string>;
 }
 interface TotalesArticulo { vendidos: number; ingresos: number; costo_vendido: number; invertido: number }
 
@@ -13,6 +14,7 @@ const articulo = (f: FilaArticulo): Articulo => ({
   id: f.id, sku: f.sku, nombre: f.nombre, categoria: f.categoria, descripcion: f.descripcion,
   precio: Number(f.precio), stock: Number(f.stock), fotoId: f.foto_id,
   fotosIds: f.fotos_ids.length ? f.fotos_ids : f.foto_id ? [f.foto_id] : [],
+  tipoCatalogo: f.tipo_catalogo, especificaciones: f.especificaciones,
 });
 
 export async function catalogoTienda(): Promise<Articulo[]> {
@@ -83,6 +85,8 @@ interface FichaArticulo {
   precio: number; visible: boolean; foto?: Foto | null;
   galeria?: ({ id: string } | Foto)[];
   fotosAnteriores?: string[];
+  tipoCatalogo?: Articulo["tipoCatalogo"];
+  especificaciones?: Articulo["especificaciones"];
 }
 
 export class ErrorInventario extends Error {}
@@ -92,6 +96,8 @@ export async function guardarArticulo(a: FichaArticulo) {
     const id = a.id ?? randomUUID();
     const [actual] = await c.filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE id=$1 FOR UPDATE", [id]);
     if (a.id && !actual) throw new ErrorInventario("Ese artículo ya no existe.");
+    const tipo = a.tipoCatalogo ?? actual?.tipo_catalogo ?? "producto";
+    if (tipo === "servicio" && actual && Number(actual.stock) > 0) throw new ErrorInventario("Este artículo tiene stock. Registra el servicio por separado.");
     const anteriores = actual ? articulo(actual).fotosIds ?? [] : [];
     let fotos = anteriores;
     if (a.galeria !== undefined) {
@@ -110,11 +116,12 @@ export async function guardarArticulo(a: FichaArticulo) {
       fotos = principal ? [principal, ...anteriores.slice(1)] : anteriores.slice(1);
     }
     const [f] = await c.filas<FilaArticulo>(
-      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb) ON CONFLICT(id) DO UPDATE SET
+      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids,tipo_catalogo,especificaciones)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb) ON CONFLICT(id) DO UPDATE SET
          sku=excluded.sku,nombre=excluded.nombre,categoria=excluded.categoria,descripcion=excluded.descripcion,
-         precio=excluded.precio,foto_id=excluded.foto_id,visible=excluded.visible,fotos_ids=excluded.fotos_ids RETURNING *`,
-      [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,fotos[0] ?? null,a.visible,JSON.stringify(fotos)],
+         precio=excluded.precio,foto_id=excluded.foto_id,visible=excluded.visible,fotos_ids=excluded.fotos_ids,
+         tipo_catalogo=excluded.tipo_catalogo,especificaciones=excluded.especificaciones RETURNING *`,
+      [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,fotos[0] ?? null,a.visible,JSON.stringify(fotos),tipo,JSON.stringify(a.especificaciones ?? actual?.especificaciones ?? {})],
     );
     return articulo(f);
   });
@@ -125,6 +132,7 @@ export async function registrarMovimiento(o: { id: string; articuloId: string; t
   return (await abrir()).transaccion(async c => {
     const [a] = await c.filas<FilaArticulo>("SELECT * FROM articulos_crm WHERE id=$1 FOR UPDATE", [o.articuloId]);
     if (!a) throw new ErrorInventario("Ese artículo ya no existe.");
+    if (a.tipo_catalogo === "servicio") throw new ErrorInventario("Los servicios no usan movimientos de stock.");
     const [anterior] = await c.filas<{ id: string; articulo_id: string; tipo: string; cantidad: number; ingreso: number; costo: number }>(
       "SELECT * FROM movimientos_crm WHERE id=$1", [o.id],
     );

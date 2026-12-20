@@ -3,7 +3,7 @@ import { generarVoz } from "./voz-openrouter";
 import { recibirArchivo } from "./medios-entrada";
 import { urlFotoArticulo } from "./archivos-crm";
 import { catalogoTienda, guardarArchivoChat, leerArchivo, type Foto } from "./tienda-db";
-import { consultaDeTienda, importeTienda, skuDeConsultaCatalogo } from "./tienda";
+import { consultaDeTienda, detalleArticulo, disponibleArticulo, importeTienda, skuDeConsultaCatalogo } from "./tienda";
 import { enviarImagen, enviarVoz, escribiendo } from "./actividad-waha";
 import { leerIA } from "./motor-ia";
 import { nombres } from "./proveedores";
@@ -31,8 +31,8 @@ async function enviarProductos(telefono: string, leadId: string, ids: string[], 
   const vigentes = new Map((await catalogoTienda()).map(a => [a.id, a]));
   for (const id of ids.slice(0, 3)) {
     const a = vigentes.get(id);
-    if (!a || a.stock <= 0) continue;
-    const caption = `${a.nombre} · ${importeTienda(a.precio)}\n${a.descripcion.slice(0, 750)}`.trim();
+    if (!a || !disponibleArticulo(a)) continue;
+    const caption = `${a.nombre} · ${importeTienda(a.precio)}\n${detalleArticulo(a).slice(0, 750)}`.trim();
     const foto = porQr && a.fotoId ? await leerArchivo(a.fotoId, true) : null;
     try {
       const url = a.fotoId ? urlFotoArticulo(a.fotoId) : null;

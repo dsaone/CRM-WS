@@ -8,7 +8,7 @@ import { ES_ID } from "@/lib/archivos-crm";
 import { enlaceWhatsApp } from "@/lib/configuracion";
 import { configuracionParaPintar } from "@/lib/configuracion-servidor";
 import { cifrasDeLaTienda } from "@/lib/numero-web";
-import { consultaDeTienda, importeTienda } from "@/lib/tienda";
+import { consultaDeTienda, detalleArticulo, importeTienda } from "@/lib/tienda";
 import { articuloVisible } from "@/lib/tienda-db";
 
 export const dynamic = "force-dynamic";
@@ -27,6 +27,7 @@ export default async function DetalleArticulo({ params }: Props) {
   const [articulo, c, numero] = await Promise.all([articuloVisible(id), configuracionParaPintar(), cifrasDeLaTienda()]);
   if (!articulo) notFound();
   const contacto = enlaceWhatsApp(numero, consultaDeTienda(c.negocio.nombre));
+  const detalle = detalleArticulo(articulo);
 
   return (
     <MarcoCatalogo nombre={c.negocio.nombre} logo={c.negocio.logoUrl} contacto={contacto}>
@@ -43,9 +44,9 @@ export default async function DetalleArticulo({ params }: Props) {
             <h1 className="break-words text-[clamp(2rem,4.2vw,3.8rem)] font-semibold leading-[1.06] tracking-[-0.05em]">{articulo.nombre}</h1>
             <div className="flex flex-wrap items-center gap-4">
               <p className="text-3xl font-semibold">{importeTienda(articulo.precio)}</p>
-              <Disponibilidad stock={articulo.stock} />
+              <Disponibilidad stock={articulo.stock} servicio={articulo.tipoCatalogo === "servicio"} />
             </div>
-            {articulo.descripcion && <p className="border-t border-[#dce1f0] pt-5 leading-relaxed whitespace-pre-wrap text-[#545b79]">{articulo.descripcion}</p>}
+            {detalle && <p className="border-t border-[#dce1f0] pt-5 leading-relaxed whitespace-pre-wrap text-[#545b79]">{detalle}</p>}
             <ConsultarArticulo articulo={articulo} numero={numero} />
           </section>
         </div>

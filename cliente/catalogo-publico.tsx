@@ -4,11 +4,12 @@ import Link from "next/link";
 import { ArrowUpRight, Box, MessageCircle, Search } from "lucide-react";
 import { useState } from "react";
 import { enlaceWhatsApp } from "@/lib/configuracion";
-import { consultaDeArticulo, importeTienda, urlFotoCatalogo, type Articulo } from "@/lib/tienda";
+import { consultaDeArticulo, detalleArticulo, disponibleArticulo, importeTienda, urlFotoCatalogo, type Articulo } from "@/lib/tienda";
 
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es");
 
-export function Disponibilidad({ stock }: { stock: number }) {
+export function Disponibilidad({ stock, servicio }: { stock: number; servicio?: boolean }) {
+  if (servicio) return <span className="text-[#22604d]">Servicio</span>;
   return <span className={stock > 0 ? "text-[#22604d]" : "text-[#875017]"}>{stock > 0 ? "En stock" : "Agotado"}</span>;
 }
 
@@ -19,7 +20,7 @@ export function ConsultarArticulo({ articulo, numero }: { articulo: Articulo; nu
     <a href={enlace} target="_blank" rel="noopener noreferrer" aria-label={"Consultar " + articulo.nombre + " por WhatsApp"}
       className="inline-flex min-h-11 w-fit items-center justify-center gap-2 rounded-md bg-[#453bc4] px-4 py-2.5 text-[14px] font-medium text-white hover:bg-[#3329a5] focus-visible:outline-2 focus-visible:outline-offset-3 focus-visible:outline-[#453bc4]">
       <MessageCircle aria-hidden className="size-[17px] shrink-0" />
-      {articulo.stock > 0 ? "Consultar por WhatsApp" : "Consultar reposición"}
+      {disponibleArticulo(articulo) ? "Consultar por WhatsApp" : "Consultar reposición"}
     </a>
   );
 }
@@ -58,7 +59,7 @@ export function CatalogoPublico({ articulos, numero }: { articulos: Articulo[]; 
   const categorias = [...new Set(articulos.map(a => a.categoria))].sort((a, b) => a.localeCompare(b, "es"));
   const palabras = normalizar(busqueda).trim().split(/\s+/);
   const visibles = articulos.filter(a => {
-    const ficha = normalizar([a.sku, a.nombre, a.categoria, a.descripcion].join(" "));
+    const ficha = normalizar([a.sku, a.nombre, a.categoria, detalleArticulo(a)].join(" "));
     return (!categoria || a.categoria === categoria) && palabras.every(palabra => ficha.includes(palabra));
   });
 
@@ -91,7 +92,7 @@ export function CatalogoPublico({ articulos, numero }: { articulos: Articulo[]; 
           </Link>
           <div className="flex flex-1 flex-col items-start gap-3 p-4 sm:p-5">
             <div className="flex w-full flex-wrap justify-between gap-2 text-[13px]">
-              <span className="text-[#545b79]">{a.categoria}</span><Disponibilidad stock={a.stock} />
+              <span className="text-[#545b79]">{a.categoria}</span><Disponibilidad stock={a.stock} servicio={a.tipoCatalogo === "servicio"} />
             </div>
             <Link href={"/catalogo/" + a.id} prefetch={false} className="flex w-full items-start justify-between gap-2 hover:text-[#453bc4]">
               <h3 className="break-words text-xl font-semibold leading-tight">{a.nombre}</h3>

@@ -9,6 +9,7 @@ import { confirmar } from "./confirmaciones";
 import { BloqueAgenda } from "./configuracion/agenda";
 import { useConfiguracion } from "./configuracion/api";
 import { AjustesMultimedia } from "./configuracion/multimedia";
+import { AjustesCatalogo } from "./configuracion/catalogo";
 import { AjustesDePago } from "./configuracion/pagos";
 import { SelectorIA } from "./selector-ia";
 import { BloqueAsistente } from "./configuracion/asistente";
@@ -81,6 +82,7 @@ export function VistaConfiguracion(p: { bd: Bd; refrescar: () => Promise<void>; 
   const paneles: Partial<Record<IdSeccionConfiguracion, ReactNode>> = {
     pagos: <AjustesDePago />,
     multimedia: <AjustesMultimedia />,
+    catalogo: <AjustesCatalogo />,
     web: <Bloque id="web" titulo="Tienda en línea"><BloqueWeb /></Bloque>,
     whatsapp: <Bloque id="conexiones" titulo="Conexiones de WhatsApp"><div className="py-3"><Conexiones /></div></Bloque>,
     ...(comun && {

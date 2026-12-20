@@ -4,6 +4,7 @@ import { Archive, Box, CircleDollarSign, ExternalLink, ImagePlus, PackagePlus, P
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { importeTienda, MAX_FOTOS_ARTICULO, type ArticuloInventario, type Inventario } from "@/lib/tienda";
 import { confirmar } from "./confirmaciones";
+import { camposDeCategoria, categoriasCatalogo, type TipoCatalogo } from "@/lib/ficha-catalogo";
 
 const CAMPO = "mt-1 min-h-10 w-full rounded-lg border border-linea bg-white px-3 py-2 font-normal text-sm";
 const BOTON = "inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-linea bg-white px-3 py-2 text-xs font-medium hover:bg-lienzo disabled:opacity-50";
@@ -79,6 +80,11 @@ export function VistaArticulos() {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [galeria, setGaleria] = useState<FotoPendiente[]>([]);
+  const [tipo, setTipo] = useState<TipoCatalogo>("producto");
+  const [categoria, setCategoria] = useState<string>("");
+  const [buscando, setBuscando] = useState(false);
+  const [fuentes, setFuentes] = useState<{ url: string; titulo: string }[]>([]);
+  const [sugerencia, setSugerencia] = useState("");
   const formulario = useRef<HTMLFormElement>(null);
   useEffect(() => { if (editor) formulario.current?.querySelector<HTMLInputElement>("input")?.focus(); }, [editor]);
   const refrescar = useCallback(async () => setDatos(await leerJSON(await fetch("/api/articulos", { cache: "no-store" }))), []);
@@ -86,8 +92,51 @@ export function VistaArticulos() {
 
   function editar(e: Editor | null) {
     setError("");
+    setFuentes([]);
+    setSugerencia("");
+    setTipo(e?.articulo?.tipoCatalogo ?? "producto");
+    setCategoria(e?.tipo === "articulo" ? e.articulo?.categoria ?? "" : "");
     setGaleria(e?.tipo === "articulo" ? e.articulo?.fotosIds ?? [] : []);
     setEditor(e);
+  }
+
+  function especificaciones(form: FormData) {
+    return Object.fromEntries(Object.keys(camposDeCategoria(categoria)).flatMap(k => {
+      const v = String(form.get("ficha-" + k) ?? "").trim();
+      return v ? [[k, v]] : [];
+    }));
+  }
+
+  async function completar() {
+    const el = formulario.current;
+    if (!el || buscando) return;
+    const form = new FormData(el);
+    const nombre = String(form.get("nombre") ?? "").trim();
+    if (!nombre || !categoria) { setError("Escribe el nombre y elige una categoría."); return; }
+    setBuscando(true);
+    setError("");
+    setSugerencia("");
+    setFuentes([]);
+    try {
+      const d = await leerJSON(await fetch("/api/articulos/autocompletar", { method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ accion: "sugerir", nombre, categoria, tipo, especificaciones: especificaciones(form) }),
+      }));
+      const actual = new FormData(el);
+      if (!el.isConnected || nombre !== String(actual.get("nombre") ?? "").trim() ||
+          categoria !== actual.get("categoria") || tipo !== actual.get("tipoCatalogo")) return;
+      for (const [k, v] of Object.entries({ descripcion: d.descripcion, ...Object.fromEntries(
+        Object.entries(d.especificaciones ?? {}).map(([campo, valor]) => ["ficha-" + campo, valor]),
+      ) })) {
+        const input = el.elements.namedItem(k);
+        if ((input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) &&
+          !input.value.trim() && typeof v === "string") input.value = v;
+      }
+      setFuentes(d.fuentes ?? []);
+      setSugerencia("Revisa los datos sugeridos y completa la variante, el color y el estado cuando correspondan.");
+    } catch (e) {
+      if (el.isConnected) setError(e instanceof Error ? e.message : "No se pudo completar la ficha.");
+    } finally { setBuscando(false); }
   }
 
   async function guardar(ev: FormEvent<HTMLFormElement>) {
@@ -103,6 +152,7 @@ export function VistaArticulos() {
         const cambio = galeria.length !== fotosAnteriores.length || galeria.some((foto, i) => foto !== fotosAnteriores[i]);
         const fotos = cambio ? await Promise.all(galeria.map(foto => typeof foto === "string" ? { id: foto } : fotoDe(foto))) : undefined;
         cuerpo = { accion: "guardar", id: editor.articulo?.id, sku: form.get("sku"), nombre: form.get("nombre"), categoria: form.get("categoria"),
+          tipoCatalogo: tipo, especificaciones: especificaciones(form),
           descripcion: form.get("descripcion"), precio: importe(form, "precio"), visible: !!form.get("visible"),
           ...(fotos ? { galeria: fotos, fotosAnteriores } : {}) };
       } else {
@@ -157,8 +207,37 @@ export function VistaArticulos() {
           <div className="grid gap-3 sm:grid-cols-2">
             <Campo nombre="Nombre"><input name="nombre" className={CAMPO} required maxLength={100} defaultValue={a?.nombre} /></Campo>
             <Campo nombre="Código (SKU)"><input name="sku" className={CAMPO} required maxLength={48} defaultValue={a?.sku} /></Campo>
-            <Campo nombre="Categoría"><input name="categoria" className={CAMPO} required maxLength={60} defaultValue={a?.categoria} placeholder="Computadoras, celulares…" /></Campo>
+            <Campo nombre="Tipo de artículo"><select name="tipoCatalogo" className={CAMPO} value={tipo} onChange={e => {
+              setTipo(e.target.value as TipoCatalogo); setCategoria(""); setFuentes([]); setSugerencia("");
+            }}><option value="producto">Producto</option><option value="servicio">Servicio</option></select></Campo>
+            <Campo nombre="Categoría"><select name="categoria" className={CAMPO} required value={categoria} onChange={e => {
+              setCategoria(e.target.value); setFuentes([]); setSugerencia("");
+            }}>
+              <option value="">Selecciona una categoría</option>
+              {categoria && !categoriasCatalogo[tipo].some(c => c === categoria) && <option value={categoria}>{categoria}</option>}
+              {categoriasCatalogo[tipo].map(c => <option key={c}>{c}</option>)}
+            </select></Campo>
             <Campo nombre="Precio de venta (RD$)"><input name="precio" className={CAMPO} required inputMode="decimal" defaultValue={a ? (a.precio / 100).toFixed(2) : ""} /></Campo>
+            {Object.entries(camposDeCategoria(categoria)).map(([k, label]) => <Campo key={categoria + k} nombre={label}>
+              <input name={"ficha-" + k} className={CAMPO} maxLength={240}
+                list={k === "estado" || k === "color" ? "opciones-articulo-" + k : undefined}
+                defaultValue={a?.categoria === categoria ? a.especificaciones?.[k] : ""} />
+            </Campo>)}
+            <datalist id="opciones-articulo-estado">
+              {["Nuevo", "Caja abierta", "Usado", "Reacondicionado"].map(v => <option key={v} value={v} />)}
+            </datalist>
+            <datalist id="opciones-articulo-color">
+              {["Negro", "Gris", "Plateado", "Blanco", "Azul", "Dorado"].map(v => <option key={v} value={v} />)}
+            </datalist>
+            <div className="sm:col-span-2 space-y-2">
+              <button type="button" className={BOTON} disabled={buscando || ocupado} onClick={() => void completar()}>
+                {buscando ? "Preparando ficha…" : tipo === "producto" ? "Buscar y completar" : "Completar ficha"}
+              </button>
+              {sugerencia && <p role="status" className="text-xs text-secundario">{sugerencia}</p>}
+              {!!fuentes.length && <ul className="space-y-1 text-xs">{fuentes.map(f => <li key={f.url}>
+                <a href={f.url} target="_blank" rel="noopener noreferrer" className="break-words underline">{f.titulo}</a>
+              </li>)}</ul>}
+            </div>
             <div className="sm:col-span-2"><Campo nombre="Descripción y especificaciones">
               <textarea name="descripcion" className={CAMPO} rows={3} maxLength={2000} defaultValue={a?.descripcion} placeholder="Memoria RAM, almacenamiento y usos recomendados" />
             </Campo></div>
@@ -220,12 +299,14 @@ export function VistaArticulos() {
               <span className="text-sm">{importeTienda(p.precio)}</span>
             </div>
           </div>
-          <p className="mt-3 text-xs text-secundario">{p.stock} en stock · {p.vendidos} vendidos{p.visible ? "" : " · Oculto"}</p>
+          <p className="mt-3 text-xs text-secundario">{p.tipoCatalogo === "servicio" ? "Servicio" : `${p.stock} en stock · ${p.vendidos} vendidos`}{p.visible ? "" : " · Oculto"}</p>
           {p.vendidos > 0 && <p className="mt-1 text-xs text-secundario">Ingresos {importeTienda(p.ingresos)} · Ganancia bruta {importeTienda(p.ingresos - p.costoVendido)}</p>}
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" className={BOTON} onClick={() => editar({ tipo: "articulo", articulo: p })}><Pencil className="size-3" aria-hidden />Editar</button>
-            <button type="button" className={BOTON} onClick={() => editar({ tipo: "entrada", articulo: p, id: crypto.randomUUID() })}>Añadir stock</button>
-            <button type="button" className={BOTON} disabled={p.stock === 0} onClick={() => editar({ tipo: "venta", articulo: p, id: crypto.randomUUID() })}>Registrar venta</button>
+            {p.tipoCatalogo !== "servicio" && <>
+              <button type="button" className={BOTON} onClick={() => editar({ tipo: "entrada", articulo: p, id: crypto.randomUUID() })}>Añadir stock</button>
+              <button type="button" className={BOTON} disabled={p.stock === 0} onClick={() => editar({ tipo: "venta", articulo: p, id: crypto.randomUUID() })}>Registrar venta</button>
+            </>}
           </div>
         </li>)}
       </ul>
