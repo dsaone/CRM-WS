@@ -111,6 +111,15 @@ export async function register() {
       }
     }
     if (process.env.BD_LOCAL) return; // pruebas: nada
+    if (dominio && process.env.CRM_ACTUALIZAR_MARCA_MEDANA === "1" && process.env.ARCHIVO_CLAVES) {
+      try {
+        const { actualizarMarcaMedana } = await import("./lib/configuracion-servidor");
+        await actualizarMarcaMedana(process.env.ARCHIVO_CLAVES);
+      } catch (error) {
+        const { logError } = await import("./lib/log");
+        logError("al actualizar la marca y el traspaso de MEDANA Solutions", error);
+      }
+    }
     if (dominio && process.env.CRM_CARGAR_DEMO_CATALOGO === "1") {
       try {
         const { prepararCatalogoDemo } = await import("./lib/catalogo-demo");

@@ -10,6 +10,7 @@ services:
       WHISPER_LOCAL_URL: http://whisper:8080
       CRM_CONTACTO_CONFIRMADO: "${CRM_CONTACTO_CONFIRMADO:-}"
       CRM_CARGAR_DEMO_CATALOGO: "${CRM_CARGAR_DEMO_CATALOGO:-0}"
+      CRM_ACTUALIZAR_MARCA_MEDANA: "1"
     expose: ["3000"]
     volumes:
       - datos:/app/datos

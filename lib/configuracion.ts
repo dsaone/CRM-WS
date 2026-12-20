@@ -213,7 +213,7 @@ export function nombreParaPrompt(nombre: string): string {
 
 /** Las instrucciones con {{negocio}} sustituido por el nombre del negocio. */
 export function componerInstrucciones(texto: string, c: { negocio: { nombre: string } }): string {
-  return texto.split("{{negocio}}").join(nombreParaPrompt(c.negocio.nombre));
+  return texto.replace(/^<!-- perfil-id: [a-z0-9-]+ -->\r?\n/m, "").split("{{negocio}}").join(nombreParaPrompt(c.negocio.nombre));
 }
 
 /** El mensaje que se escribe solo al pulsar el botón de WhatsApp de la web, con el nombre del negocio. */

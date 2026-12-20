@@ -7,6 +7,8 @@
 // Cada escritura de aquí deja su resultado en la caché, y una lectura que empezó antes se descarta.
 
 import type { RespuestaConfiguracion } from "./api-tipos";
+import { readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import {
   borrarEjemplos,
   contarEjemplos,
@@ -46,7 +48,7 @@ import {
   type SectorPreset,
 } from "./configuracion";
 import { vistaPreviaContexto } from "./agente";
-import { CONTEXTO_TIENDA, esPromptTienda } from "./prompt-tienda";
+import { CONTEXTO_TIENDA, esPromptTienda, NOMBRE_MEDANA, POLITICA_TRASPASO, PROMPT_TIENDA } from "./prompt-tienda";
 import { avisarCambio, leadsEscribiendo } from "./eventos";
 import { conSeccion, seccionDe } from "./guion";
 import { log, logAviso, logError } from "./log";
@@ -532,6 +534,29 @@ export async function guardarPrompt(texto: string, hash: string): Promise<{ perf
   return guardarTexto(limpio, actual, config);
 }
 
+/** Actualiza la marca y el traspaso en el volumen de producción, conservando el identificador del perfil. */
+export async function actualizarMarcaMedana(archivoClaves: string) {
+  const marca = join(dirname(archivoClaves), ".medana-solutions-v1");
+  if (await readFile(marca, "utf8").catch(error => {
+    if (error.code !== "ENOENT") throw error;
+    return null;
+  })) return;
+  const { perfil, config } = await configuracionActiva();
+  if (config.negocio.nombre !== NOMBRE_MEDANA) {
+    await guardarCambios(perfil.id, { cambios: { negocio: { nombre: NOMBRE_MEDANA } } });
+  }
+  const anterior = perfil.instrucciones.replace(/\b(?:M[AE]DANA (?:Solutions|Tech))\b/gi, NOMBRE_MEDANA);
+  const informacion = seccionDe(anterior, SECCION_INFORMACION);
+  const cuerpo = esPromptTienda(anterior)
+    ? conSeccion(anterior, "Pasar a una persona", POLITICA_TRASPASO)
+    : informacion ? conSeccion(PROMPT_TIENDA, SECCION_INFORMACION, informacion) : PROMPT_TIENDA;
+  const texto = `# Asistente de WhatsApp · ${NOMBRE_MEDANA}\n<!-- perfil-id: ${perfil.id} -->\n\n` +
+    cuerpo.replace(/^# [^\n]+\n(?:<!-- perfil-id: [a-z0-9-]+ -->\n)?/m, "").trimStart();
+  await guardarPrompt(texto, perfil.hash);
+  await writeFile(marca, "1\n", { mode: 0o600 });
+  log("Marca y reglas de traspaso de MEDANA Solutions actualizadas");
+}
+
 /** Cambia la sección «Información que puedes dar tal cual» de las instrucciones. */
 export async function guardarInformacion(cuerpo: string, hash: string): Promise<{ perfil: Perfil; revision: RevisionPrompt }> {
   const limpio = String(cuerpo).replace(/\r\n/g, "\n").trim();
@@ -551,7 +576,7 @@ function conTitulo(texto: string, titulo: string): string {
 }
 
 function tituloDe(texto: string): string {
-  return texto.split("\n").find((l) => /^#\s+\S/.test(l)) ?? `# Asistente de WhatsApp · ${leerTitulo(texto).nombre}`;
+  return texto.match(/^# [^\r\n]+(?:\r?\n<!-- perfil-id: [a-z0-9-]+ -->)?/m)?.[0] ?? `# Asistente de WhatsApp · ${leerTitulo(texto).nombre}`;
 }
 
 /** El texto de partida de un perfil: el de su preset o, en un negocio propio, el de su base con su título. */

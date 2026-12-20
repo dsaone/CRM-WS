@@ -2,10 +2,10 @@ import { readFileSync } from "node:fs";
 import { MockLanguageModelV4, mockValues } from "ai/test";
 import { describe, expect, it, vi } from "vitest";
 import { ejecutarAgente, vistaPreviaContexto, type InfoIntento } from "./agente";
-import { FRASES_POR_DEFECTO, type ConfigAgente } from "./configuracion";
+import { CONFIG_AGENTE_POR_DEFECTO, FRASES_POR_DEFECTO, type ConfigAgente } from "./configuracion";
 import { crearLead, lugarDeZona, verHuecos } from "./negocio";
 import { PRESET_CLINICA } from "./presets/clinica";
-import { PROMPT_TIENDA } from "./prompt-tienda";
+import { NOMBRE_MEDANA, PROMPT_TIENDA } from "./prompt-tienda";
 import type { Lead, ReglasAgenda } from "./tipos";
 
 // Lunes 2 nov 2026, 10:00 en Madrid: fecha fija para las pruebas.
@@ -53,6 +53,49 @@ const entrada = (l: Lead, m: MockLanguageModelV4) => ({
   ahora: AHORA,
   senal: new AbortController().signal,
   modelo: m,
+});
+
+describe("atención y traspaso de tienda", () => {
+  const turno = (peticion: string, m: MockLanguageModelV4) => ({
+    ...entrada(lead({ mensajes: [{ id: "1", de: "cliente", texto: peticion, ts: 1 }] }), m),
+    instrucciones: PROMPT_TIENDA,
+    config: { ...CONFIG_AGENTE_POR_DEFECTO, negocio: NOMBRE_MEDANA },
+  });
+
+  it.each(["¿Cuál es el nombre completo del negocio?", "Dame el nombre de la tienda", "¿Cómo se llama su empresa?"])(
+    "responde el nombre comercial sin consultar al modelo (%s)", async peticion => {
+      const m = modelo(texto("Respuesta del proveedor"));
+      const salida = await ejecutarAgente(turno(peticion, m));
+      expect(salida.texto).toBe("Somos MEDANA Solutions.");
+      expect(salida.mutaciones).toEqual([]);
+      expect(m.doGenerateCalls).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    ["Quiero hablar con un representante", "Pide hablar con una persona"],
+    ["Ya transferí, aquí está el comprobante", "Validar un pago o comprobante"],
+    ["Quiero devolver el equipo", "Atender una reclamación, garantía o devolución"],
+    ["¿Me lo dejas en RD$20,000?", "Quiere negociar el precio"],
+    ["Me lo llevo", "Cerrar una compra"],
+    ["Quiero coordinar la entrega", "Coordinar una entrega o retiro"],
+  ])("transfiere %s con motivo verificable", async (peticion, motivo) => {
+    const m = modelo(texto("Respuesta del proveedor"));
+    const salida = await ejecutarAgente(turno(peticion, m));
+    expect(salida.persona).toBe(motivo);
+    expect(salida.mutaciones).toEqual([expect.objectContaining({ estado: "persona", motivo })]);
+    expect(m.doGenerateCalls).toHaveLength(0);
+  });
+
+  it.each(["¿Cuál es el precio final?", "¿Cuánto cuesta el envío?", "No quiero hablar con una persona. ¿Dónde están?", "¿Cuál es la razón social del negocio?"])(
+    "conserva la atención automática y rechaza un anuncio de traspaso en %s", async peticion => {
+      const m = modelo(texto("Te atenderá una persona del equipo para aclararte la duda."), texto("¿Qué dato necesitas confirmar?"));
+      const salida = await ejecutarAgente(turno(peticion, m));
+      expect(salida.texto).toBe("¿Qué dato necesitas confirmar?");
+      expect(salida.mutaciones).toEqual([]);
+      expect(m.doGenerateCalls[0]?.tools?.map(t => t.type === "function" && t.name)).not.toContain("pasar_a_persona");
+    },
+  );
 });
 
 describe("consultas de pago", () => {

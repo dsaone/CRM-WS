@@ -74,7 +74,8 @@ export function buscarFicha(fichas: Ficha[], texto: string): Ficha | undefined {
 export function leerTitulo(markdown: string): { id: string; nombre: string } {
   const titulo = markdown.match(/^#\s+(.+)$/m)?.[1]?.trim() ?? "Asistente";
   const nombre = titulo.split("·").pop()?.trim() || titulo;
-  return { id: normalizar(nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), nombre };
+  const idFijo = markdown.match(/^# [^\r\n]+\r?\n<!-- perfil-id: ([a-z0-9]+(?:-[a-z0-9]+)*) -->/m)?.[1];
+  return { id: idFijo ?? normalizar(nombre).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), nombre };
 }
 
 // ---- Leads ----

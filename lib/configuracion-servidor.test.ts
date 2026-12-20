@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import * as bd from "./bd";
 import { normalizarGuardada, resolverSistema } from "./configuracion";
 import {
+  actualizarMarcaMedana,
   cambiarAsistente,
   cambiarDeNegocio,
   configuracionActiva,
@@ -329,6 +330,19 @@ describe("datosConfiguracion", () => {
 });
 
 describe("guardar", () => {
+  it("migra marca e instrucciones una vez sin cambiar de perfil ni perder su información", async () => {
+    escribirAMano(PRESETS_TEXTO.reformas.replace("Estudio de reformas", "Medana Tech"));
+    const archivoClaves = path.join(dir, ".env");
+    await actualizarMarcaMedana(archivoClaves);
+    const { perfil, config } = await configuracionActiva();
+    expect(perfil).toMatchObject({ id: "medana-tech", nombre: "MEDANA Solutions" });
+    expect(config.negocio.nombre).toBe("MEDANA Solutions");
+    expect(perfil.instrucciones).toContain("Abrimos de lunes a viernes.");
+    expect(perfil.instrucciones).toContain("Preguntar cómo pagar");
+    await guardarCambios("medana-tech", { cambios: { negocio: { nombre: "MEDANA RD" } } });
+    await actualizarMarcaMedana(archivoClaves);
+    expect((await configuracionActiva()).config.negocio.nombre).toBe("MEDANA RD");
+  });
   it("guardarCambios: 409 si el negocio cambió y 400 con el campo", async () => {
     const otro = await errorDe(guardarCambios("inmobiliaria", { cambios: { negocio: { lema: "x" } } }));
     expect(otro.status).toBe(409);

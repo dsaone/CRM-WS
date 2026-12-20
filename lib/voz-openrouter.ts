@@ -3,7 +3,7 @@ import { claveMultimedia } from "./multimedia-ia";
 
 const BASE = "https://openrouter.ai/api/v1/audio/speech";
 const MAX_BYTES = 660_000;
-export const MUESTRA_VOZ = "Hola, gracias por escribir a MADANA Solutions. Este equipo cuesta treinta y dos mil pesos dominicanos. ¿Quieres que te cuente más?";
+export const MUESTRA_VOZ = "Hola, gracias por escribir a MEDANA Solutions. Este equipo cuesta treinta y dos mil pesos dominicanos. ¿Quieres que te cuente más?";
 
 export function claveVoz() {
   return claveMultimedia({ activo: false, modelo: "", origen: "general" });

@@ -102,7 +102,7 @@ function CanalEditor({ canal, estado, general, whisperLocalDisponible, alGuardar
       ) : (
         <label className="block text-sm font-medium">Vocabulario de transcripción
           <textarea className={CAMPO} rows={3} value={vocabulario} maxLength={MAX_VOCABULARIO_AUDIO} onChange={e => setVocabulario(e.target.value)}
-            placeholder="MADANA Solutions, Ryzen, NVMe, pesos dominicanos" />
+            placeholder="MEDANA Solutions, Ryzen, NVMe, pesos dominicanos" />
           <span className="block text-xs font-normal text-secundario">{local
             ? "Añade nombres y términos que suelen aparecer en las notas."
             : "OpenRouter aplica esta pista cuando la transcripción se ejecuta con Groq."}</span>

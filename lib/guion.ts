@@ -175,7 +175,10 @@ function regatea(textoCliente: string, instrucciones: string, moneda?: Moneda): 
  * propone otra cifra y negociar va a una persona. La primera que se cumple gana.
  */
 export function paseObligado(texto: string, instrucciones: string, o: OpcionesPase = {}): { motivo: string; respuesta?: string } | null {
-  if (PIDE_PERSONA.test(texto)) return { motivo: "Pide hablar con una persona" };
+  for (const m of texto.matchAll(new RegExp(PIDE_PERSONA.source, "gi"))) {
+    const antes = normalizar(texto.slice(0, m.index).split(/[.,;:!?¿¡\n]/).pop() ?? "") + " ";
+    if (!NEGADA.test(antes)) return { motivo: "Pide hablar con una persona" };
+  }
   const reglas = o.pasarSiempre ?? [];
   if (reglas.length > 0) {
     let limpio = normalizar(texto);
