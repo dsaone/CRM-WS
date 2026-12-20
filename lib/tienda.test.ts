@@ -28,12 +28,14 @@ it("pide fuentes y devuelve una ficha revisable sin rellenar color, estado ni va
   vi.stubEnv("CRM_IA", "");
   vi.stubEnv("OPENROUTER_API_KEY", "clave-simulada");
   vi.stubEnv("CRM_MULTIMEDIA", Buffer.from(JSON.stringify({ catalogo: { modelo: "prueba/modelo", web: true } })).toString("base64url"));
-  const fetchFalso = vi.fn(async () => Response.json({ output: [{ type: "message", content: [{
-    type: "output_text", text: JSON.stringify({ descripcion: "Equipo de 14 pulgadas.", especificaciones: {
-      pantalla: "14 pulgadas", ram: "", color: "Negro", estado: "Nuevo",
-    } }),
+  const fetchFalso = vi.fn()
+    .mockResolvedValueOnce(Response.json({ output: [{ type: "message", content: [{
+    type: "output_text", text: "El fabricante indica una pantalla de 14 pulgadas.",
     annotations: [{ type: "url_citation", url: "https://fabricante.example/ficha", title: "Ficha técnica" }],
-  }] }] }));
+  }] }] }))
+    .mockResolvedValueOnce(Response.json({ choices: [{ message: { content: JSON.stringify({
+      descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas", ram: "", color: "Negro", estado: "Nuevo" },
+    }) } }] }));
   vi.stubGlobal("fetch", fetchFalso);
   const resultado = await completarFicha(new Request("https://tienda.test/api/articulos/autocompletar", {
     method: "POST", body: JSON.stringify({ accion: "sugerir", tipo: "producto", nombre: "Equipo de prueba",
@@ -44,7 +46,9 @@ it("pide fuentes y devuelve una ficha revisable sin rellenar color, estado ni va
     descripcion: "Equipo de 14 pulgadas.", especificaciones: { pantalla: "14 pulgadas" },
     fuentes: [{ url: "https://fabricante.example/ficha", titulo: "Ficha técnica" }],
   });
-  expect(fetchFalso).toHaveBeenCalledOnce();
+  expect(fetchFalso.mock.calls.map(([url]) => url)).toEqual([
+    "https://openrouter.ai/api/v1/responses", "https://openrouter.ai/api/v1/chat/completions",
+  ]);
 });
 
 it("conserva la foto anterior, ordena la galería y solo sirve archivos del artículo visible", async () => {
