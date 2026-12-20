@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { importeTienda, type ArticuloInventario } from "@/lib/tienda";
 import type { Lead } from "@/lib/tipos";
-import { ETAPAS_VENTA, type Oportunidad } from "@/lib/ventas";
+import { estadoPedido, ETAPAS_VENTA, type Oportunidad } from "@/lib/ventas";
 import { confirmar } from "./confirmaciones";
 import { hrefDe } from "./navegacion";
 
@@ -28,6 +28,7 @@ function DetalleVenta({ o, articulos, operar, ocupado }: {
   const [elegida, setElegida] = useState("");
   const [verificado, setVerificado] = useState(false);
   const [externo, setExterno] = useState("");
+  const [modalidad, setModalidad] = useState<"envio" | "retiro" | "">(o.pedido?.modalidad ?? "");
   const abierto = o.etapa !== "cerrada";
   useEffect(() => {
     if (o.etapa !== "pago") return;
@@ -117,6 +118,29 @@ function DetalleVenta({ o, articulos, operar, ocupado }: {
       </>}
     </div>}
     {o.pagoConfirmadoEn && <p className="text-sm font-medium">Pago confirmado · {fecha(o.pagoConfirmadoEn)}</p>}
+    {o.pedido && <div className="space-y-3 border-t border-linea pt-3">
+      <h3 className="text-sm font-semibold">Pedido</h3>
+      <p className="text-sm">{estadoPedido(o.pedido)}{o.pedido.completadoEn && " · " + fecha(o.pedido.completadoEn)}</p>
+      {o.pedido.completadoEn === null && <>
+        {o.pedido.tipo === "fisico" && <form className="flex flex-wrap items-end gap-2" onSubmit={e => {
+          e.preventDefault();
+          if (modalidad) void operar({ accion: "modalidad-pedido", id: o.id, modalidad });
+        }}>
+          <label className="grow text-sm">Modalidad
+            <select className={CAMPO} value={modalidad} onChange={e => setModalidad(e.target.value as typeof modalidad)}>
+              <option value="">Elige envío o retiro</option>
+              <option value="envio">Envío</option><option value="retiro">Retiro</option>
+            </select>
+          </label>
+          <button className={BOTON} disabled={ocupado || !modalidad || modalidad === o.pedido.modalidad}>Guardar modalidad</button>
+        </form>}
+        <button className={PRINCIPAL} disabled={ocupado || (o.pedido.tipo === "fisico" && (!o.pedido.modalidad || modalidad !== o.pedido.modalidad))}
+          onClick={() => void operar({ accion: "completar-pedido", id: o.id })}>
+          {o.pedido.tipo === "digital" ? "Marcar como activado" : o.pedido.tipo === "servicio" ? "Marcar servicio como completado" :
+            o.pedido.modalidad === "retiro" ? "Marcar como retirado" : "Marcar como entregado"}
+        </button>
+      </>}
+    </div>}
     {o.resultado === "perdida" && <p className="text-sm">Perdida · {o.motivo}</p>}
     {abierto && <details className="border-t border-linea pt-3">
       <summary className="cursor-pointer text-sm">Cerrar como perdida</summary>
@@ -138,6 +162,8 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState("");
   const [lista, setLista] = useState(false);
+  const [vista, setVista] = useState<"embudo" | "pedidos">("embudo");
+  const [mostrarCompletados, setMostrarCompletados] = useState(false);
 
   const cargar = useCallback(async () => {
     const v = await datos(await fetch("/api/ventas", { cache: "no-store" }));
@@ -165,11 +191,18 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
     finally { setOcupado(false); }
   }
   const abierta = ventas.find(v => v.id === seleccion);
+  const pedidos = ventas.filter(o => o.pedido && (mostrarCompletados || o.pedido.completadoEn === null));
   const clientes = Object.values(leads).filter(l => l.estado !== "spam" && l.origen !== "prueba").sort((a,b) => a.nombre.localeCompare(b.nombre, "es"));
 
   return <div className="space-y-4">
     <div className="flex flex-wrap justify-between gap-2">
-      <button type="button" className={PRINCIPAL} onClick={() => setCrear(!crear)}>{crear ? "Cancelar alta" : "Nueva oportunidad"}</button>
+      <div className="flex flex-wrap gap-2" aria-label="Vistas de ventas">
+        <button type="button" aria-pressed={vista === "embudo"} className={vista === "embudo" ? PRINCIPAL : BOTON}
+          onClick={() => { setVista("embudo"); setSeleccion(""); }}>Embudo</button>
+        <button type="button" aria-pressed={vista === "pedidos"} className={vista === "pedidos" ? PRINCIPAL : BOTON}
+          onClick={() => { setVista("pedidos"); setSeleccion(""); setCrear(false); }}>Pedidos</button>
+        {vista === "embudo" && <button type="button" className={BOTON} onClick={() => setCrear(!crear)}>{crear ? "Cancelar alta" : "Nueva oportunidad"}</button>}
+      </div>
       <button type="button" className={BOTON} onClick={() => void cargar().catch(e => setError(e.message))}>Actualizar</button>
     </div>
     {crear && <form className="flex flex-wrap items-end gap-3 rounded-xl border border-linea bg-white p-4" onSubmit={e => {
@@ -189,7 +222,20 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
     {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
     {abierta && <DetalleVenta key={abierta.id} o={abierta} articulos={articulos} operar={operar} ocupado={ocupado} />}
     {!lista && !error && <p role="status" className="text-sm text-secundario">Cargando oportunidades…</p>}
-    {lista && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+    {lista && vista === "pedidos" && <section aria-label="Pedidos" className="space-y-3">
+      <label className="block text-sm"><input type="checkbox" checked={mostrarCompletados}
+        onChange={e => setMostrarCompletados(e.target.checked)} /> Mostrar también pedidos completados</label>
+      {pedidos.length ? <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {pedidos.map(o => <button type="button" key={o.id} aria-pressed={o.id === seleccion}
+          className="block w-full rounded-lg border border-linea bg-white p-3 text-left text-sm hover:border-tinta aria-pressed:border-tinta"
+          onClick={() => setSeleccion(seleccion === o.id ? "" : o.id)}>
+          <span className="block font-semibold">{o.articulo}</span>
+          <span className="block text-xs">{o.cliente}</span>
+          <span className="mt-1 block text-xs text-secundario">{estadoPedido(o.pedido!)}</span>
+        </button>)}
+      </div> : <p className="text-sm text-secundario">No hay pedidos que mostrar.</p>}
+    </section>}
+    {lista && vista === "embudo" && <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
       {ETAPAS_VENTA.map(([id,nombre]) => {
         const grupo = ventas.filter(o => o.etapa === id);
         return <section key={id} aria-label={nombre} className="min-w-0 space-y-2 rounded-xl border border-linea p-3">
@@ -200,7 +246,7 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
             <span className="block font-semibold">{o.cliente}</span>
             <span className="block text-xs">{o.articulo ?? "Sin artículo vinculado"}</span>
             {o.importe !== null && <span className="block text-xs">{importeTienda(o.importe)}</span>}
-            <span className="mt-1 block text-xs text-secundario">{o.resultado === "ganada" ? "Ganada · Pago confirmado" :
+            <span className="mt-1 block text-xs text-secundario">{o.resultado === "ganada" ? "Ganada · " + (o.pedido ? estadoPedido(o.pedido) : "Pago confirmado") :
               o.resultado === "perdida" ? "Perdida" : o.etapa === "pago" && o.comprobantes.length ? "Por verificar" :
               o.responsable === "equipo" ? "Te toca" : "Con tu asistente"}</span>
           </button>)}

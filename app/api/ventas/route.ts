@@ -11,6 +11,8 @@ const accion = z.discriminatedUnion("accion", [
   z.object({ accion: z.literal("avanzar"), id, etapa: z.enum(["nueva","interes","oferta","pago"]), importe: z.number().int().min(0).max(100_000_000).optional() }),
   z.object({ accion: z.literal("comprobante"), id, mensajeId: z.string().min(1).max(500), referencia: z.string().trim().max(150) }),
   z.object({ accion: z.literal("confirmar"), id, revisado: z.literal(true) }),
+  z.object({ accion: z.literal("modalidad-pedido"), id, modalidad: z.enum(["envio","retiro"]) }),
+  z.object({ accion: z.literal("completar-pedido"), id }),
   z.object({ accion: z.literal("perder"), id, motivo: z.string().trim().min(1).max(150) }),
 ]);
 

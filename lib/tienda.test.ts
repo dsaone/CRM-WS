@@ -55,13 +55,40 @@ it("vincula oportunidades por artículo y exige revisión humana antes de cerrar
   const comprobante = { accion: "comprobante" as const, id, mensajeId: texto.id, referencia: "Referencia de prueba" };
   await Promise.all([cambiarOportunidad(comprobante), cambiarOportunidad(comprobante)]);
   const pendiente = (await oportunidades()).find(o => o.id === id)!;
-  expect(pendiente).toMatchObject({ etapa: "pago", resultado: null, pagoConfirmadoEn: null });
+  expect(pendiente).toMatchObject({ etapa: "pago", resultado: null, pagoConfirmadoEn: null, pedido: null });
+  await expect(cambiarOportunidad({ accion: "completar-pedido", id })).rejects.toThrow("Confirma el pago");
   expect(pendiente.comprobantes).toHaveLength(1);
   await cambiarOportunidad({ accion: "avanzar", id: otro, etapa: "pago", importe: b.precio });
   await expect(cambiarOportunidad({ ...comprobante, id: otro })).rejects.toThrow("otra oportunidad");
   await Promise.all([cambiarOportunidad({ accion: "confirmar", id }), cambiarOportunidad({ accion: "confirmar", id })]);
-  expect((await oportunidades()).find(o => o.id === id)).toMatchObject({ etapa: "cerrada", resultado: "ganada", pagoConfirmadoEn: expect.any(Number) });
+  expect((await oportunidades()).find(o => o.id === id)).toMatchObject({
+    etapa: "cerrada", resultado: "ganada", pagoConfirmadoEn: expect.any(Number),
+    pedido: { tipo: "fisico", modalidad: null, completadoEn: null },
+  });
+  await expect(cambiarOportunidad({ accion: "completar-pedido", id })).rejects.toThrow("Elige envío o retiro");
+  await cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "envio" });
+  await cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "retiro" });
+  await Promise.all([cambiarOportunidad({ accion: "completar-pedido", id }), cambiarOportunidad({ accion: "completar-pedido", id })]);
+  expect((await oportunidades()).find(o => o.id === id)?.pedido).toMatchObject({ tipo: "fisico", modalidad: "retiro", completadoEn: expect.any(Number) });
+  await expect(cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "envio" })).rejects.toThrow("ya se completó");
   expect((await articuloVisible(a.id))?.stock).toBe(0);
+}, 20000);
+
+it.each(["Licencias", "Suscripciones"])("deja %s pendiente de activación tras confirmar el pago", async categoria => {
+  const lead = crearLead({ telefono: categoria === "Licencias" ? "18095550117" : "18095550118", perfilId: "ventas",
+    perfilNombre: "Tienda", nombre: "Cliente de prueba", origen: "whatsapp" });
+  const mensaje = { id: "comprobante-digital", de: "cliente" as const, texto: "(foto)", ts: 1000 };
+  await guardarMutaciones([{ t: "lead", lead }, { t: "mensaje", leadId: lead.id, mensaje }]);
+  await guardarArchivoChat(lead.id, mensaje.id, prepararArchivo(Buffer.from("89504e470d0a1a0a00", "hex"), "image/png")!);
+  const a = await guardarArticulo({ sku: randomUUID(), nombre: "Acceso digital", categoria, descripcion: "", precio: 20000, visible: true, tipoCatalogo: "servicio" });
+  const id = await abrirOportunidad(lead.id, a.id);
+  await cambiarOportunidad({ accion: "avanzar", id, etapa: "pago", importe: a.precio });
+  await cambiarOportunidad({ accion: "comprobante", id, mensajeId: mensaje.id, referencia: "" });
+  await cambiarOportunidad({ accion: "confirmar", id });
+  expect((await oportunidades()).find(o => o.id === id)?.pedido).toEqual({ tipo: "digital", modalidad: null, completadoEn: null });
+  await expect(cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "retiro" })).rejects.toThrow("productos físicos");
+  await cambiarOportunidad({ accion: "completar-pedido", id });
+  expect((await oportunidades()).find(o => o.id === id)?.pedido).toMatchObject({ tipo: "digital", completadoEn: expect.any(Number) });
 }, 20000);
 
 it("contesta en tono comercial con el equipo correcto, precio y una pregunta orientada al uso", () => {

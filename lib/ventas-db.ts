@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { abrir } from "./bd";
 import type { Consultas } from "./conexion";
-import type { EtapaVenta, Oportunidad } from "./ventas";
+import type { EtapaVenta, Oportunidad, Pedido } from "./ventas";
 
 export class ErrorVenta extends Error {}
 type Fila = { id: string; lead_id: string; articulo_id: string | null; etapa: EtapaVenta; importe: number | null; resultado: Oportunidad["resultado"] };
@@ -12,8 +12,10 @@ export async function oportunidades(): Promise<Oportunidad[]> {
     bd.filas<Omit<Oportunidad, "comprobantes">>(`SELECT o.id, o.lead_id AS "leadId", l.nombre AS cliente,
       CASE WHEN l.estado='persona' THEN 'equipo' ELSE 'asistente' END AS responsable,
       o.articulo_id AS "articuloId", a.nombre AS articulo, a.sku, o.etapa, o.importe, o.resultado, o.motivo,
-      o.pago_confirmado_en AS "pagoConfirmadoEn", o.actualizado_en AS "actualizadoEn"
+      o.pago_confirmado_en AS "pagoConfirmadoEn", o.actualizado_en AS "actualizadoEn",
+      CASE WHEN p.oportunidad_id IS NOT NULL THEN jsonb_build_object('tipo',p.tipo,'modalidad',p.modalidad,'completadoEn',p.completado_en) END AS pedido
       FROM oportunidades_crm o JOIN leads l ON l.id=o.lead_id LEFT JOIN articulos_crm a ON a.id=o.articulo_id
+      LEFT JOIN pedidos_crm p ON p.oportunidad_id=o.id
       ORDER BY o.actualizado_en DESC, o.id`),
     bd.filas<Oportunidad["comprobantes"][number] & { id: string }>(`SELECT r.oportunidad_id AS id,
       r.mensaje_id AS "mensajeId", m.adjunto->>'id' AS "archivoId", m.ts, r.referencia
@@ -95,12 +97,33 @@ export type CambioVenta =
   | { accion: "vincular"; id: string; articuloId: string }
   | { accion: "comprobante"; id: string; mensajeId: string; referencia: string }
   | { accion: "confirmar"; id: string }
+  | { accion: "modalidad-pedido"; id: string; modalidad: "envio" | "retiro" }
+  | { accion: "completar-pedido"; id: string }
   | { accion: "perder"; id: string; motivo: string };
 
 export async function cambiarOportunidad(d: CambioVenta) {
   return (await abrir()).transaccion(async c => {
     const [o] = await c.filas<Fila>("SELECT * FROM oportunidades_crm WHERE id=$1 FOR UPDATE", [d.id]);
     if (!o) throw new ErrorVenta("La oportunidad ya no existe.");
+    if (d.accion === "modalidad-pedido" || d.accion === "completar-pedido") {
+      const [pedido] = await c.filas<Pedido>(`SELECT tipo, modalidad, completado_en AS "completadoEn"
+        FROM pedidos_crm WHERE oportunidad_id=$1 FOR UPDATE`, [o.id]);
+      if (!pedido || o.resultado !== "ganada") throw new ErrorVenta("Confirma el pago antes de gestionar el pedido.");
+      if (pedido.completadoEn !== null) {
+        if (d.accion === "completar-pedido") return;
+        throw new ErrorVenta("Este pedido ya se completó.");
+      }
+      const ahora = Date.now();
+      if (d.accion === "modalidad-pedido") {
+        if (pedido.tipo !== "fisico") throw new ErrorVenta("Solo los productos físicos se entregan por envío o retiro.");
+        await c.ejecutar("UPDATE pedidos_crm SET modalidad=$2 WHERE oportunidad_id=$1", [o.id, d.modalidad]);
+      } else {
+        if (pedido.tipo === "fisico" && !pedido.modalidad) throw new ErrorVenta("Elige envío o retiro antes de marcar la entrega.");
+        await c.ejecutar("UPDATE pedidos_crm SET completado_en=$2 WHERE oportunidad_id=$1", [o.id, ahora]);
+      }
+      await c.ejecutar("UPDATE oportunidades_crm SET actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
+      return;
+    }
     if (d.accion === "confirmar" && o.resultado === "ganada") return;
     if (o.etapa === "cerrada") throw new ErrorVenta("Esta oportunidad ya se cerró.");
     const ahora = Date.now();
@@ -132,6 +155,10 @@ export async function cambiarOportunidad(d: CambioVenta) {
         throw new ErrorVenta("Vincula el artículo y registra un comprobante antes de confirmar.");
       }
       await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='ganada', pago_confirmado_en=$2, actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
+      await c.ejecutar(`INSERT INTO pedidos_crm (oportunidad_id, tipo)
+        SELECT $1, CASE WHEN lower(trim(categoria)) IN ('licencias','suscripciones') THEN 'digital'
+          WHEN tipo_catalogo='servicio' THEN 'servicio' ELSE 'fisico' END
+        FROM articulos_crm WHERE id=$2`, [o.id, o.articulo_id]);
     } else {
       await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='perdida', motivo=$2, actualizado_en=$3 WHERE id=$1", [o.id, d.motivo, ahora]);
     }

@@ -198,9 +198,17 @@ const ESQUEMA = [
     PRIMARY KEY (lead_id, mensaje_id),
     FOREIGN KEY (lead_id, mensaje_id) REFERENCES mensajes(lead_id, id) ON DELETE CASCADE
   )`,
+  `CREATE TABLE IF NOT EXISTS pedidos_crm (
+    oportunidad_id text PRIMARY KEY REFERENCES oportunidades_crm(id) ON DELETE CASCADE,
+    tipo text NOT NULL CHECK (tipo IN ('fisico','digital','servicio')),
+    modalidad text CHECK (modalidad IN ('envio','retiro')),
+    completado_en bigint,
+    CHECK (tipo='fisico' OR modalidad IS NULL),
+    CHECK (tipo<>'fisico' OR completado_en IS NULL OR modalidad IS NOT NULL)
+  )`,
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm", "pedidos_crm"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
