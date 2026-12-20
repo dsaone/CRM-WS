@@ -6,7 +6,7 @@ import type { Lead } from "@/lib/tipos";
 import { estadoPedido, ETAPAS_VENTA, type Oportunidad } from "@/lib/ventas";
 import { confirmar } from "./confirmaciones";
 import { hrefDe } from "./navegacion";
-import type { Seguimiento } from "@/lib/seguimiento";
+import type { ContactoSeguimiento, Seguimiento } from "@/lib/seguimiento";
 import { VistaSeguimiento } from "./seguimiento";
 
 const CAMPO = "mt-1 w-full rounded-lg border border-linea bg-white px-3 py-2 text-sm";
@@ -29,6 +29,8 @@ function DetalleVenta({ o, articulos, operar, ocupado }: {
   const [carga, setCarga] = useState("");
   const [elegida, setElegida] = useState("");
   const [verificado, setVerificado] = useState(false);
+  const [avisarPago, setAvisarPago] = useState(false);
+  const [devolverChat, setDevolverChat] = useState(false);
   const [externo, setExterno] = useState("");
   const [modalidad, setModalidad] = useState<"envio" | "retiro" | "">(o.pedido?.modalidad ?? "");
   const abierto = o.etapa !== "cerrada";
@@ -113,13 +115,29 @@ function DetalleVenta({ o, articulos, operar, ocupado }: {
         {o.comprobantes.length > 0 && <div className="space-y-2 rounded-lg border border-linea p-3">
           <p className="text-sm font-medium">Por verificar{ o.importe !== null ? " · " + importeTienda(o.importe) : ""}</p>
           <label className="block text-sm"><input type="checkbox" checked={verificado} onChange={e => setVerificado(e.target.checked)} /> Verifiqué el abono en el medio de pago.</label>
+          <label className="block text-sm"><input type="checkbox" checked={avisarPago} onChange={e => setAvisarPago(e.target.checked)} /> Avisar al cliente por WhatsApp</label>
+          {o.responsable === "equipo" && <label className="block text-sm"><input type="checkbox" checked={devolverChat}
+            onChange={e => setDevolverChat(e.target.checked)} /> Devolver el chat al asistente</label>}
           {o.importe === null && <p className="text-xs text-secundario">Guarda el monto acordado antes de confirmar.</p>}
           <button className={PRINCIPAL} disabled={ocupado || !verificado || o.importe === null}
-            onClick={() => void operar({ accion: "confirmar", id: o.id, revisado: verificado })}>Confirmar pago</button>
+            onClick={() => void operar({ accion: "confirmar", id: o.id, revisado: verificado, avisar: avisarPago, devolver: devolverChat })}>Confirmar pago</button>
         </div>}
       </>}
     </div>}
-    {o.pagoConfirmadoEn && <p className="text-sm font-medium">Pago confirmado · {fecha(o.pagoConfirmadoEn)}</p>}
+    {o.pagoConfirmadoEn && <div className="space-y-2">
+      <p className="text-sm font-medium">Pago confirmado · {fecha(o.pagoConfirmadoEn)}</p>
+      {o.avisoPago && <p role="status" className="text-xs text-secundario">{{
+        pendiente: "Aviso de pago en cola", enviando: "Enviando aviso de pago", enviado: "Aviso de pago enviado",
+        omitido: "Aviso omitido. Revisa la ventana de WhatsApp y si el contacto acepta mensajes.",
+        incierto: "WhatsApp no confirmó el aviso. Revisa el chat antes de escribirle.",
+      }[o.avisoPago]}</p>}
+      <div className="flex flex-wrap gap-2">
+        {(!o.avisoPago || o.avisoPago === "omitido") && <button type="button" className={BOTON} disabled={ocupado}
+          onClick={() => void operar({ accion: "pospago", id: o.id, avisar: true })}>Avisar pago confirmado</button>}
+        {o.responsable === "equipo" && <button type="button" className={BOTON} disabled={ocupado}
+          onClick={() => void operar({ accion: "pospago", id: o.id, devolver: true })}>Devolver al asistente</button>}
+      </div>
+    </div>}
     {o.pedido && <div className="space-y-3 border-t border-linea pt-3">
       <h3 className="text-sm font-semibold">Pedido</h3>
       <p className="text-sm">{estadoPedido(o.pedido)}{o.pedido.completadoEn && " · " + fecha(o.pedido.completadoEn)}</p>
@@ -166,13 +184,15 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
   const [error, setError] = useState("");
   const [lista, setLista] = useState(false);
   const [vista, setVista] = useState<"embudo" | "pedidos" | "seguimiento">("embudo");
-  const [seguimientos, setSeguimientos] = useState<Seguimiento[]>([]);
+  const [seguimiento, setSeguimiento] = useState<{ filas: Seguimiento[]; contactos: ContactoSeguimiento[]; horas: number; ahora: number }>({
+    filas: [], contactos: [], horas: 12, ahora: 0,
+  });
   const [mostrarCompletados, setMostrarCompletados] = useState(false);
 
   const cargar = useCallback(async () => {
-    const [v, s] = await Promise.all([fetch("/api/ventas", { cache: "no-store" }).then(datos), fetch("/api/seguimiento", { cache: "no-store" }).then(datos)]);
+    const [v, s] = await Promise.all([fetch("/api/ventas", { cache: "no-store" }).then(datos), fetch("/api/seguimiento?contactos=1", { cache: "no-store" }).then(datos)]);
     setVentas(v);
-    setSeguimientos(s);
+    setSeguimiento(s);
     setLista(true);
   }, []);
   useEffect(() => {
@@ -197,8 +217,8 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
   }
   const abierta = ventas.find(v => v.id === seleccion);
   const pedidos = ventas.filter(o => o.pedido && (mostrarCompletados || o.pedido.completadoEn === null));
-  const enSeguimiento = new Set(seguimientos.map(f => f.id));
-  const porRevisar = seguimientos.filter(f => f.enviable).length;
+  const enSeguimiento = new Set(seguimiento.filas.filter(f => f.estado || f.desde <= seguimiento.ahora).map(f => f.id));
+  const porRevisar = new Set(seguimiento.filas.filter(f => f.enviable && f.desde <= seguimiento.ahora).map(f => f.leadId)).size;
   const clientes = Object.values(leads).filter(l => l.estado !== "spam" && l.origen !== "prueba").sort((a,b) => a.nombre.localeCompare(b.nombre, "es"));
 
   return <div className="space-y-4">
@@ -231,7 +251,7 @@ export function VistaVentas({ leads }: { leads: Record<string, Lead> }) {
     {error && <p role="alert" className="text-sm text-error-texto">{error}</p>}
     {abierta && <DetalleVenta key={abierta.id} o={abierta} articulos={articulos} operar={operar} ocupado={ocupado} />}
     {!lista && !error && <p role="status" className="text-sm text-secundario">Cargando oportunidades…</p>}
-    {lista && vista === "seguimiento" && <VistaSeguimiento filas={seguimientos} recargar={cargar} />}
+    {lista && vista === "seguimiento" && <VistaSeguimiento {...seguimiento} recargar={cargar} />}
     {lista && vista === "pedidos" && <section aria-label="Pedidos" className="space-y-3">
       <label className="block text-sm"><input type="checkbox" checked={mostrarCompletados}
         onChange={e => setMostrarCompletados(e.target.checked)} /> Mostrar también pedidos completados</label>

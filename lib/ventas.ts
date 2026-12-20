@@ -4,6 +4,7 @@ export const ETAPAS_VENTA = [
 ] as const;
 export type EtapaVenta = typeof ETAPAS_VENTA[number][0];
 export type Pedido = { tipo: "fisico" | "digital" | "servicio"; modalidad: "envio" | "retiro" | null; completadoEn: number | null };
+export type EstadoAvisoPago = "pendiente" | "enviando" | "enviado" | "omitido" | "incierto";
 
 export function estadoPedido(p: Pedido): string {
   if (p.tipo === "digital") return p.completadoEn ? "Activado" : "Pendiente de activación";
@@ -18,6 +19,7 @@ export type Oportunidad = {
   importe: number | null; resultado: "ganada" | "perdida" | null; motivo: string | null;
   pagoConfirmadoEn: number | null; actualizadoEn: number;
   pedido: Pedido | null;
+  avisoPago: EstadoAvisoPago | null;
   suscripcion: boolean;
   comprobantes: { mensajeId: string; archivoId: string; ts: number; referencia: string }[];
 };

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { Seguimiento } from "@/lib/seguimiento";
+import type { ContactoSeguimiento, Seguimiento } from "@/lib/seguimiento";
 import { ETAPAS_VENTA } from "@/lib/ventas";
 import { hrefDe } from "./navegacion";
 import { confirmar } from "./confirmaciones";
@@ -10,13 +10,23 @@ const BOTON = "rounded-lg border border-linea bg-white px-3 py-2 text-sm disable
 const CAMPO = "w-full rounded-lg border border-linea px-3 py-2 text-sm";
 const formato = new Intl.DateTimeFormat("es-DO", { dateStyle: "short", timeStyle: "short" });
 
-export function VistaSeguimiento({ filas, recargar }: { filas: Seguimiento[]; recargar: () => Promise<void> }) {
+export function VistaSeguimiento({ filas, contactos, horas, ahora, recargar }: {
+  filas: Seguimiento[]; contactos: ContactoSeguimiento[]; horas: number; ahora: number; recargar: () => Promise<void>;
+}) {
   const [ediciones, editar] = useState<Record<string, string>>({});
   const [seleccion, seleccionar] = useState<string[]>([]);
   const [comun, setComun] = useState("");
   const [aprobado, aprobar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [mensaje, setMensaje] = useState("");
+  const [filtro, setFiltro] = useState("todos");
+  const [buscar, setBuscar] = useState("");
+  const visibles = contactos.filter(c => c.cliente.toLowerCase().includes(buscar.trim().toLowerCase()) &&
+    (filtro === "todos" || (filtro === "compraron" && c.compro) || (filtro === "no-compraron" && !c.compro) ||
+      (filtro === "esperando" && c.esperando) || (filtro === "visto" && c.visto)));
+  const porId = new Map(visibles.map(c => [c.leadId, c]));
+  const opciones = filas.filter(f => porId.has(f.leadId));
+  const sinBorrador = visibles.filter(c => !opciones.some(f => f.leadId === c.leadId));
   const elegidas = filas.filter(f => f.enviable && seleccion.includes(f.id));
   const actuales = new Map(filas.map(f => [f.id, f.leadId]));
 
@@ -33,14 +43,30 @@ export function VistaSeguimiento({ filas, recargar }: { filas: Seguimiento[]; re
       if (typeof d.programados === "number") {
         seleccionar([]);
         setMensaje(`${d.programados} programados${d.omitidos.length ? ` · ${d.omitidos.length} omitidos por disponibilidad, duplicado o ventana vencida` : ""}.`);
-      } else confirmar("Seguimiento cancelado");
+      } else confirmar(typeof d.horas === "number" ? "Plazo de aviso guardado" : "Seguimiento cancelado");
     } catch (e) { setMensaje(e instanceof Error ? e.message : "No se pudo actualizar el seguimiento."); }
     finally { setOcupado(false); }
   }
 
   return <section className="space-y-4" aria-label="Seguimiento comercial">
+    <div className="flex flex-wrap items-end gap-3 rounded-xl border border-linea bg-white p-4">
+      <label className="grow text-sm">Buscar contacto<input type="search" className={CAMPO} value={buscar}
+        onChange={e => { setBuscar(e.target.value); seleccionar([]); aprobar(false); }} /></label>
+      <label className="grow text-sm">Filtrar contactos<select className={CAMPO} value={filtro}
+        onChange={e => { setFiltro(e.target.value); seleccionar([]); aprobar(false); }}>
+        <option value="todos">Todos</option><option value="compraron">Compraron</option><option value="no-compraron">No compraron</option>
+        <option value="esperando">Esperando respuesta</option><option value="visto">En visto</option>
+      </select></label>
+      <form key={horas} className="flex items-end gap-2" onSubmit={e => {
+        e.preventDefault();
+        void operar({ accion: "plazo", horas: Number(new FormData(e.currentTarget).get("horas")) });
+      }}>
+        <label className="text-sm">Avisar después de (horas)<input name="horas" required type="number" min={0} max={168} className={CAMPO} defaultValue={horas} /></label>
+        <button className={BOTON} disabled={ocupado}>Guardar plazo</button>
+      </form>
+    </div>
     <div className="space-y-3 rounded-xl border border-linea bg-white p-4">
-      <p className="text-sm text-secundario">Después de 12 horas sin respuesta, revisa los borradores y selecciona a quién quieres escribir. Cada contacto recibe un solo seguimiento por conversación, dentro de su ventana de WhatsApp.</p>
+      <p className="text-sm text-secundario">Los avisos aparecen después de {horas} horas sin respuesta. Puedes revisar los contactos y programar seguimientos elegibles antes del aviso, dentro de su ventana de WhatsApp.</p>
       <label className="block text-sm">Mensaje común opcional
         <textarea className={CAMPO} rows={2} maxLength={1000} value={comun} onChange={e => { setComun(e.target.value); aprobar(false); }}
           placeholder="Puedes usar {nombre} y {articulo}. Un mensaje individual editado tiene prioridad." />
@@ -52,12 +78,13 @@ export function VistaSeguimiento({ filas, recargar }: { filas: Seguimiento[]; re
         })}>Programar seguimiento ({elegidas.length})</button>
       {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
     </div>
-    {!filas.length && <p className="text-sm text-secundario">No hay oportunidades en seguimiento.</p>}
+    {!visibles.length && <p className="text-sm text-secundario">No hay contactos para este filtro.</p>}
     <ul className="grid gap-3 lg:grid-cols-2">
-      {filas.map(f => <li key={f.id} className="space-y-3 rounded-xl border border-linea bg-white p-4">
+      {opciones.map(f => <li key={f.id} className="space-y-3 rounded-xl border border-linea bg-white p-4">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div><h3 className="font-semibold">{f.cliente}</h3>
-            <p className="text-sm text-secundario">{f.articulo} · {ETAPAS_VENTA.find(([id]) => id === f.etapa)?.[1]}</p></div>
+            <p className="text-sm text-secundario">{f.articulo} · {ETAPAS_VENTA.find(([id]) => id === f.etapa)?.[1]}</p>
+            <p className="text-xs text-secundario">{etiquetas(porId.get(f.leadId)!)}{f.enviable && f.desde <= ahora ? " · Aviso de seguimiento" : ""}</p></div>
           {f.enviable && <label className="text-sm"><input type="checkbox" checked={seleccion.includes(f.id)} disabled={ocupado}
             onChange={e => {
               const marcado = e.target.checked;
@@ -85,6 +112,16 @@ export function VistaSeguimiento({ filas, recargar }: { filas: Seguimiento[]; re
           </span>
         </div>
       </li>)}
+      {sinBorrador.map(c => <li key={c.leadId} className="space-y-2 rounded-xl border border-linea bg-white p-4">
+        <h3 className="font-semibold">{c.cliente}</h3>
+        <p className="text-sm text-secundario">{etiquetas(c)}</p>
+        <a className={BOTON + " inline-block"} href={hrefDe({ vista: "chats", cliente: c.leadId })}>Abrir chat</a>
+      </li>)}
     </ul>
   </section>;
+}
+
+function etiquetas(c: ContactoSeguimiento) {
+  return [c.compro ? "Compró" : "Sin compra confirmada", c.visto ? "En visto" : c.esperando ? "Esperando respuesta" : null]
+    .filter(Boolean).join(" · ");
 }

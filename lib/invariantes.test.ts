@@ -696,6 +696,7 @@ const ENVIAN_AL_CLIENTE = [
   "lib/alta.ts", // la bienvenida de un formulario nuevo: un formulario nuevo es consentimiento y levanta el silencio (F7)
   "lib/proceso.ts", // las respuestas del asistente y la única confirmación de la baja
   "lib/seguimiento-db.ts", // el seguimiento aprobado comprueba la baja y la actividad del chat justo antes de enviar
+  "lib/avisos-pago.ts", // aviso del equipo después de confirmar el pago, con ventana y baja comprobadas
 ];
 /** Excepción de I15: un formulario nuevo es un consentimiento nuevo y quita el silencio. */
 const SIN_MIRAR_SILENCIO = new Set(["lib/alta.ts"]);

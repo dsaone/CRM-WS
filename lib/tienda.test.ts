@@ -13,7 +13,8 @@ import { abrirOportunidad, cambiarOportunidad, oportunidades, registrarOfertaEnv
 import { detectarComprobantes } from "./comprobantes";
 import { avisosRenovaciones, guardarVigencia, listarRenovaciones } from "./renovaciones-db";
 import { estadoRenovacion, fechaValida } from "./renovaciones";
-import { ejecutarSeguimiento, listarSeguimientos, programarSeguimientos } from "./seguimiento-db";
+import { ejecutarSeguimiento, guardarHorasSeguimiento, horasSeguimiento, listarContactosSeguimiento, listarSeguimientos, programarSeguimientos } from "./seguimiento-db";
+import { ejecutarAvisoPago } from "./avisos-pago";
 import { ESPERA_SEGUIMIENTO, VENTANA_SEGUIMIENTO } from "./seguimiento";
 import * as whatsapp from "./whatsapp";
 import { GET as apiVentas } from "@/app/api/ventas/route";
@@ -39,7 +40,15 @@ it("espera 12 horas, programa un envío por contacto y cancela si responde antes
   const primero = await prospecto("18095550125", ts);
   const segundo = await prospecto("18095550126", ts);
   const viejo = await prospecto("18095550127", ahora - VENTANA_SEGUIMIENTO - 1000);
+  const baseHoras = await horasSeguimiento();
+  await guardarHorasSeguimiento(1);
+  expect((await listarSeguimientos(ahora - 10000)).some(f => f.id === primero.id)).toBe(true);
+  await guardarHorasSeguimiento(baseHoras);
   expect((await listarSeguimientos(ahora - 10000)).some(f => f.id === primero.id)).toBe(false);
+  expect((await listarSeguimientos(ahora - 10000, true)).some(f => f.id === primero.id)).toBe(true);
+  await (await abrir()).ejecutar("UPDATE mensajes SET entrega='leido' WHERE id=$1 AND lead_id=$2", ["r-" + primero.lead.telefono, primero.lead.id]);
+  expect((await listarContactosSeguimiento()).find(f => f.leadId === primero.lead.id)).toMatchObject({ compro: false, esperando: true, visto: true });
+  expect((await listarContactosSeguimiento()).find(f => f.leadId === segundo.lead.id)).toMatchObject({ compro: false, esperando: true, visto: false });
   expect((await listarSeguimientos(ahora)).find(f => f.id === primero.id)?.borrador).toContain("para el trabajo");
   const r = await programarSeguimientos([{ id: primero.id },{ id: segundo.id },{ id: viejo.id }], "Hola {nombre}. ¿Seguimos con {articulo}?", ahora);
   expect(r).toEqual({ programados: 2, omitidos: [viejo.id] });
@@ -74,7 +83,7 @@ it("reconoce fotos de comprobantes por caption, descripción visual o mensaje co
 
 it("vincula oportunidades por artículo y exige revisión humana antes de cerrar ganada", async () => {
   const lead = crearLead({ telefono: "18095550116", perfilId: "ventas", perfilNombre: "Tienda", nombre: "Cliente de prueba", origen: "whatsapp" });
-  const texto = { id: "pago-1", de: "cliente" as const, texto: "Adjunto el comprobante", ts: 1000 };
+  const texto = { id: "pago-1", de: "cliente" as const, texto: "Adjunto el comprobante", ts: Date.now() };
   await guardarMutaciones([{ t: "lead", lead }, { t: "mensaje", leadId: lead.id, mensaje: texto }]);
   const foto = prepararArchivo(Buffer.from("89504e470d0a1a0a00", "hex"), "image/png")!;
   await guardarArchivoChat(lead.id, texto.id, foto);
@@ -104,11 +113,21 @@ it("vincula oportunidades por artículo y exige revisión humana antes de cerrar
   expect(pendiente.comprobantes).toHaveLength(1);
   await cambiarOportunidad({ accion: "avanzar", id: otro, etapa: "pago", importe: b.precio });
   await expect(cambiarOportunidad({ ...comprobante, id: otro })).rejects.toThrow("otra oportunidad");
-  await Promise.all([cambiarOportunidad({ accion: "confirmar", id }), cambiarOportunidad({ accion: "confirmar", id })]);
+  await guardarMutaciones([{ t: "etapa", leadId: lead.id, a: "persona", ts: Date.now() }]);
+  await Promise.all([cambiarOportunidad({ accion: "confirmar", id, avisar: true, devolver: true }), cambiarOportunidad({ accion: "confirmar", id })]);
   expect((await oportunidades()).find(o => o.id === id)).toMatchObject({
-    etapa: "cerrada", resultado: "ganada", pagoConfirmadoEn: expect.any(Number),
+    etapa: "cerrada", resultado: "ganada", pagoConfirmadoEn: expect.any(Number), responsable: "asistente", avisoPago: "pendiente",
     pedido: { tipo: "fisico", modalidad: null, completadoEn: null },
   });
+  const aviso = vi.spyOn(whatsapp, "enviarTexto").mockResolvedValue("wamid.aviso-pago");
+  try {
+    expect(await ejecutarAvisoPago()).toBe(true);
+    await cambiarOportunidad({ accion: "pospago", id, avisar: true });
+    expect(await ejecutarAvisoPago()).toBe(false);
+    expect(aviso).toHaveBeenCalledExactlyOnceWith(lead.telefono, expect.stringContaining("Confirmamos el pago"));
+    expect((await oportunidades()).find(o => o.id === id)?.avisoPago).toBe("enviado");
+    expect((await listarContactosSeguimiento()).find(c => c.leadId === lead.id)).toMatchObject({ compro: true, esperando: true, visto: false });
+  } finally { aviso.mockRestore(); }
   await expect(cambiarOportunidad({ accion: "completar-pedido", id })).rejects.toThrow("Elige envío o retiro");
   await cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "envio" });
   await cambiarOportunidad({ accion: "modalidad-pedido", id, modalidad: "retiro" });

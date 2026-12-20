@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { abrir } from "./bd";
+import { abrir, aplicarEtapa } from "./bd";
 import type { Consultas } from "./conexion";
 import type { EtapaVenta, Oportunidad, Pedido } from "./ventas";
 
@@ -14,9 +14,11 @@ export async function oportunidades(): Promise<Oportunidad[]> {
       o.articulo_id AS "articuloId", a.nombre AS articulo, a.sku, o.etapa, o.importe, o.resultado, o.motivo,
       o.pago_confirmado_en AS "pagoConfirmadoEn", o.actualizado_en AS "actualizadoEn",
       COALESCE(lower(trim(a.categoria))='suscripciones', false) AS suscripcion,
+      ap.estado AS "avisoPago",
       CASE WHEN p.oportunidad_id IS NOT NULL THEN jsonb_build_object('tipo',p.tipo,'modalidad',p.modalidad,'completadoEn',p.completado_en) END AS pedido
       FROM oportunidades_crm o JOIN leads l ON l.id=o.lead_id LEFT JOIN articulos_crm a ON a.id=o.articulo_id
       LEFT JOIN pedidos_crm p ON p.oportunidad_id=o.id
+      LEFT JOIN avisos_pago_crm ap ON ap.oportunidad_id=o.id
       ORDER BY o.actualizado_en DESC, o.id`),
     bd.filas<Oportunidad["comprobantes"][number] & { id: string }>(`SELECT r.oportunidad_id AS id,
       r.mensaje_id AS "mensajeId", m.adjunto->>'id' AS "archivoId", m.ts, r.referencia
@@ -97,7 +99,7 @@ export type CambioVenta =
   | { accion: "avanzar"; id: string; etapa: "nueva" | "interes" | "oferta" | "pago"; importe?: number }
   | { accion: "vincular"; id: string; articuloId: string }
   | { accion: "comprobante"; id: string; mensajeId: string; referencia: string }
-  | { accion: "confirmar"; id: string }
+  | { accion: "confirmar" | "pospago"; id: string; avisar?: boolean; devolver?: boolean }
   | { accion: "modalidad-pedido"; id: string; modalidad: "envio" | "retiro" }
   | { accion: "completar-pedido"; id: string }
   | { accion: "perder"; id: string; motivo: string };
@@ -125,7 +127,30 @@ export async function cambiarOportunidad(d: CambioVenta) {
       await c.ejecutar("UPDATE oportunidades_crm SET actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
       return;
     }
-    if (d.accion === "confirmar" && o.resultado === "ganada") return;
+    if (d.accion === "confirmar" || d.accion === "pospago") {
+      const ahora = Date.now();
+      if (o.resultado !== "ganada") {
+        if (d.accion === "pospago" || o.etapa !== "pago" || !o.articulo_id || o.importe === null ||
+            !(await c.filas("SELECT 1 FROM comprobantes_crm WHERE oportunidad_id=$1 LIMIT 1", [o.id])).length) {
+          throw new ErrorVenta("Vincula el artículo y registra un comprobante antes de confirmar.");
+        }
+        await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='ganada', pago_confirmado_en=$2, actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
+        await c.ejecutar(`INSERT INTO pedidos_crm (oportunidad_id, tipo)
+          SELECT $1, CASE WHEN lower(trim(categoria)) IN ('licencias','suscripciones') THEN 'digital'
+            WHEN tipo_catalogo='servicio' THEN 'servicio' ELSE 'fisico' END
+          FROM articulos_crm WHERE id=$2`, [o.id, o.articulo_id]);
+      }
+      if (d.avisar) {
+        await c.ejecutar(`INSERT INTO avisos_pago_crm (oportunidad_id, estado, actualizado_en) VALUES ($1,'pendiente',$2)
+          ON CONFLICT(oportunidad_id) DO UPDATE SET estado='pendiente', actualizado_en=excluded.actualizado_en
+          WHERE avisos_pago_crm.estado='omitido'`, [o.id, ahora]);
+      }
+      if (d.devolver) {
+        const [lead] = await c.filas("SELECT 1 FROM leads WHERE id=$1 AND silenciado_en IS NULL AND cierre IS NULL", [o.lead_id]);
+        if (lead) await aplicarEtapa(c, { t: "etapa", leadId: o.lead_id, ts: ahora, a: "asistente" });
+      }
+      return;
+    }
     if (o.etapa === "cerrada") throw new ErrorVenta("Esta oportunidad ya se cerró.");
     const ahora = Date.now();
 
@@ -150,17 +175,7 @@ export async function cambiarOportunidad(d: CambioVenta) {
       if (estado === "otra") throw new ErrorVenta("La imagen ya está registrada en otra oportunidad.");
       if (estado === "existente") return;
       await c.ejecutar("UPDATE oportunidades_crm SET actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
-    } else if (d.accion === "confirmar") {
-      if (o.etapa !== "pago" || !o.articulo_id || o.importe === null ||
-          !(await c.filas("SELECT 1 FROM comprobantes_crm WHERE oportunidad_id=$1 LIMIT 1", [o.id])).length) {
-        throw new ErrorVenta("Vincula el artículo y registra un comprobante antes de confirmar.");
-      }
-      await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='ganada', pago_confirmado_en=$2, actualizado_en=$2 WHERE id=$1", [o.id, ahora]);
-      await c.ejecutar(`INSERT INTO pedidos_crm (oportunidad_id, tipo)
-        SELECT $1, CASE WHEN lower(trim(categoria)) IN ('licencias','suscripciones') THEN 'digital'
-          WHEN tipo_catalogo='servicio' THEN 'servicio' ELSE 'fisico' END
-        FROM articulos_crm WHERE id=$2`, [o.id, o.articulo_id]);
-    } else {
+    } else if (d.accion === "perder") {
       await c.ejecutar("UPDATE oportunidades_crm SET etapa='cerrada', resultado='perdida', motivo=$2, actualizado_en=$3 WHERE id=$1", [o.id, d.motivo, ahora]);
     }
   });

@@ -182,6 +182,7 @@ const ESQUEMA = [
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS instrucciones jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS pagos jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS revision_pagos integer NOT NULL DEFAULT 0",
+  "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS seguimiento_horas integer NOT NULL DEFAULT 12 CHECK (seguimiento_horas BETWEEN 0 AND 168)",
   `CREATE TABLE IF NOT EXISTS oportunidades_crm (
     id text PRIMARY KEY, lead_id text NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
     articulo_id text REFERENCES articulos_crm(id),
@@ -221,9 +222,14 @@ const ESQUEMA = [
     inicio_en bigint, PRIMARY KEY (lead_id,cliente_msg)
   )`,
   "CREATE INDEX IF NOT EXISTS seguimientos_por_hora ON seguimientos_crm(estado,programado_en)",
+  `CREATE TABLE IF NOT EXISTS avisos_pago_crm (
+    oportunidad_id text PRIMARY KEY REFERENCES oportunidades_crm(id) ON DELETE CASCADE,
+    estado text NOT NULL CHECK (estado IN ('pendiente','enviando','enviado','omitido','incierto')),
+    actualizado_en bigint NOT NULL
+  )`,
   // Con RLS y sin políticas, la API pública de Supabase no puede leer ni escribir nada: hay
   // teléfonos y conversaciones reales. Solo entra el servidor, con la cadena de conexión.
-  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm", "pedidos_crm", "renovaciones_crm", "seguimientos_crm"].map(
+  ...["leads", "mensajes", "visitas", "notas", "tareas", "actividad", "proyectos", "mensajes_procesados", "buzon_pendiente", "ajustes", "archivos_crm", "articulos_crm", "movimientos_crm", "oportunidades_crm", "comprobantes_crm", "pedidos_crm", "renovaciones_crm", "seguimientos_crm", "avisos_pago_crm"].map(
     (tabla) => `ALTER TABLE ${tabla} ENABLE ROW LEVEL SECURITY`,
   ),
 ];
@@ -1100,7 +1106,7 @@ async function aplicarCierre(c: Consultas, m: MutacionCierre): Promise<void> {
 }
 
 /** Lo que el dueño cambia de etapa a mano. Una transición que no toca no cambia nada ni deja línea. */
-async function aplicarEtapa(c: Consultas, m: MutacionEtapa): Promise<void> {
+export async function aplicarEtapa(c: Consultas, m: MutacionEtapa): Promise<void> {
   const { leadId, ts } = m;
   if (m.a === "persona") {
     const motivo = m.motivo || null;

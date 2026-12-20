@@ -6,7 +6,7 @@ import { modoWhatsApp } from "./modo-prueba";
 import { descartaArticulo, terminaConsulta } from "./tienda";
 import { nombreDePila, normalizar } from "./vocabulario";
 import { enviarTexto } from "./whatsapp";
-import { ESPERA_SEGUIMIENTO, VENTANA_SEGUIMIENTO, type Seguimiento, type EstadoSeguimiento } from "./seguimiento";
+import { HORAS_SEGUIMIENTO_PREDETERMINADAS, HORA_SEGUIMIENTO, VENTANA_SEGUIMIENTO, type ContactoSeguimiento, type Seguimiento, type EstadoSeguimiento } from "./seguimiento";
 
 const LLAVE = 7301227;
 type Fila = Omit<Seguimiento, "borrador" | "enviable"> & {
@@ -27,7 +27,7 @@ const SQL = `SELECT o.id, l.id AS "leadId", l.telefono, l.nombre AS cliente, a.n
     AND m.entrega IN ('enviado','entregado','leido') AND NOT m.plantilla
     AND NOT EXISTS (SELECT 1 FROM comprobantes_crm r WHERE r.oportunidad_id=o.id)
     AND (s.oportunidad_id=o.id OR s.oportunidad_id IS NULL)
-    AND (s.oportunidad_id=o.id OR m.ts+$1::bigint <= $3)
+    AND ($5::boolean OR s.oportunidad_id=o.id OR m.ts+$1::bigint <= $3)
     AND NOT EXISTS (SELECT 1 FROM buzon_pendiente q WHERE q.telefono=l.telefono)
     AND ($4::jsonb IS NULL OR $4::jsonb ? o.id)
   ORDER BY desde, o.id`;
@@ -36,8 +36,27 @@ function permitida(f: Fila) {
   const texto = f.ultimoCliente;
   return !pideBaja(texto) && !pideBorrarDatos(texto) && !descartaArticulo(texto) && !terminaConsulta(texto);
 }
-async function filas(c: Consultas, ahora: number, ids?: string[]) {
-  return (await c.filas<Fila>(SQL, [ESPERA_SEGUIMIENTO, VENTANA_SEGUIMIENTO, ahora, ids ? JSON.stringify(ids) : null])).filter(permitida);
+export async function horasSeguimiento(c?: Consultas) {
+  const [r] = await (c ?? await abrir()).filas<{ horas: number }>("SELECT seguimiento_horas AS horas FROM ajustes WHERE id=1");
+  return r?.horas ?? HORAS_SEGUIMIENTO_PREDETERMINADAS;
+}
+export async function guardarHorasSeguimiento(horas: number) {
+  await (await abrir()).ejecutar("UPDATE ajustes SET seguimiento_horas=$1 WHERE id=1", [horas]);
+}
+async function filas(c: Consultas, ahora: number, ids?: string[], sinEspera = false) {
+  return (await c.filas<Fila>(SQL, [(await horasSeguimiento(c)) * HORA_SEGUIMIENTO, VENTANA_SEGUIMIENTO, ahora, ids ? JSON.stringify(ids) : null, sinEspera])).filter(permitida);
+}
+
+export async function listarContactosSeguimiento(): Promise<ContactoSeguimiento[]> {
+  return (await abrir()).filas<ContactoSeguimiento>(`SELECT l.id AS "leadId", l.nombre AS cliente,
+    EXISTS (SELECT 1 FROM oportunidades_crm o WHERE o.lead_id=l.id AND o.resultado='ganada') AS compro,
+    (m.de='agente' AND COALESCE(m.entrega,'')<>'fallido') AS esperando,
+    (m.de='agente' AND COALESCE(m.entrega,'')='leido') AS visto
+    FROM leads l
+    JOIN LATERAL (SELECT de, entrega, orden FROM mensajes WHERE lead_id=l.id ORDER BY orden DESC LIMIT 1) m ON true
+    WHERE NOT l.ejemplo AND l.origen<>'prueba' AND l.estado<>'spam'
+      AND EXISTS (SELECT 1 FROM mensajes a WHERE a.lead_id=l.id AND a.de='agente' AND COALESCE(a.entrega,'')<>'fallido')
+    ORDER BY m.orden DESC`);
 }
 
 export function borradorSeguimiento(f: Pick<Fila, "cliente" | "articulo" | "etapa" | "ultimoCliente">) {
@@ -48,8 +67,8 @@ export function borradorSeguimiento(f: Pick<Fila, "cliente" | "articulo" | "etap
   return `${saludo} Retomo tu consulta sobre ${f.articulo}${uso}. ¿Prefieres que repasemos esa opción o que te muestre una alternativa?`;
 }
 
-export async function listarSeguimientos(ahora = Date.now()): Promise<Seguimiento[]> {
-  return (await filas(await abrir(), ahora)).map(f => ({
+export async function listarSeguimientos(ahora = Date.now(), sinEspera = false): Promise<Seguimiento[]> {
+  return (await filas(await abrir(), ahora, undefined, sinEspera)).map(f => ({
     id: f.id, leadId: f.leadId, cliente: f.cliente, articulo: f.articulo, etapa: f.etapa,
     ultimoCliente: f.ultimoCliente.slice(0, 500), ultimaRespuesta: f.ultimaRespuesta.slice(0, 500),
     desde: f.desde, hasta: f.hasta, estado: f.estado, programadoEn: f.programadoEn,
@@ -61,7 +80,7 @@ type Seleccion = { id: string; texto?: string };
 export async function programarSeguimientos(seleccion: Seleccion[], comun?: string, ahora = Date.now()) {
   return (await abrir()).transaccion(async c => {
     await c.filas("SELECT pg_advisory_xact_lock($1)", [LLAVE]);
-    const candidatas = new Map((await filas(c, ahora, seleccion.map(s => s.id))).map(f => [f.id,f]));
+    const candidatas = new Map((await filas(c, ahora, seleccion.map(s => s.id), true)).map(f => [f.id,f]));
     const [cola] = await c.filas<{ fin: number }>(`SELECT GREATEST(COALESCE(MAX(programado_en) FILTER (WHERE estado='programado'),0),
       COALESCE(MAX(inicio_en),0)) AS fin FROM seguimientos_crm`);
     let siguiente = Math.max(ahora, Number(cola.fin));
