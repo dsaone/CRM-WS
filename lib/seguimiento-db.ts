@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { abrir, guardarMutaciones } from "./bd";
+import { abrir, guardarMutaciones, leerLead } from "./bd";
 import type { Consultas } from "./conexion";
 import { pideBaja, pideBorrarDatos } from "./guion";
 import { modoWhatsApp } from "./modo-prueba";
@@ -110,6 +110,11 @@ export async function ejecutarSeguimiento(ahora = Date.now()) {
   if (!trabajo) return;
   let estado: EstadoSeguimiento = "incierto";
   try {
+    const lead = await leerLead(trabajo.lead_id);
+    if (!lead || lead.silenciadoEn || lead.estado === "spam" || lead.telefono !== trabajo.telefono) {
+      estado = "cancelado";
+      return;
+    }
     const horaReal = Math.max(ahora, Date.now());
     const [actual] = await filas(bd, horaReal, [trabajo.oportunidad_id]);
     if (!actual || actual.clienteMsg !== trabajo.cliente_msg || actual.respuestaMsg !== trabajo.respuesta_msg ||

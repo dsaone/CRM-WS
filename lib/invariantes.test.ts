@@ -695,6 +695,7 @@ const ENVIAN_AL_CLIENTE = [
   "app/api/retomar/route.ts", // el mensaje aprobado para retomar (409 si está silenciado)
   "lib/alta.ts", // la bienvenida de un formulario nuevo: un formulario nuevo es consentimiento y levanta el silencio (F7)
   "lib/proceso.ts", // las respuestas del asistente y la única confirmación de la baja
+  "lib/seguimiento-db.ts", // el seguimiento aprobado comprueba la baja y la actividad del chat justo antes de enviar
 ];
 /** Excepción de I15: un formulario nuevo es un consentimiento nuevo y quita el silencio. */
 const SIN_MIRAR_SILENCIO = new Set(["lib/alta.ts"]);
