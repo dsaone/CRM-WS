@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { connection } from "next/server";
 import {
-  ArrowDown,
   ArrowRight,
   Cable,
   CheckCircle2,
@@ -68,30 +67,51 @@ export default async function Inicio({ searchParams }: PageProps<"/">) {
     `Hola ${c.negocio.nombre.trim()}, necesito soporte técnico o reparación para un equipo.`,
   );
   const telefono = telefonoLegible(numero);
-  const conFoto = articulos.filter(a => a.fotoId);
-  const destacado = conFoto.find(a => a.tipoCatalogo !== "servicio" && a.stock > 0) ?? conFoto[0];
+  const productosDestacados = articulos.filter(a => a.tipoCatalogo !== "servicio" && a.stock > 0 && a.fotoId);
+  const serviciosDestacados = articulos.filter(a => a.tipoCatalogo === "servicio");
+  const vitrina = [
+    ...productosDestacados.slice(0, 2),
+    ...serviciosDestacados.slice(0, 1),
+    ...articulos.filter(a => a.fotoId),
+    ...articulos,
+  ]
+    .filter((a, idx, arr) => arr.findIndex(x => x.id === a.id) === idx)
+    .slice(0, 3);
 
   return (
     <MarcoCatalogo nombre={c.negocio.nombre} logo={c.negocio.logoUrl} contacto={contacto}>
       <main>
-        {/* Bloque superior oscuro continuo: Hero + Banda de exploración por categorías (inspiración Prodacom). */}
+        {/* Bloque superior oscuro continuo: Hero cinemático a sangre completa + banda de categorías. */}
         <div className="st-zona-oscura">
-          <section className="mx-auto max-w-7xl px-5 pt-10 pb-12 sm:px-8 sm:pt-14 sm:pb-16 lg:pt-18 lg:pb-20" aria-labelledby="titulo-tienda">
-            <div className="grid items-center gap-10 md:grid-cols-[1.06fr_0.94fr] lg:gap-14">
-              <div className="max-w-xl">
-                <p className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] py-1.5 pr-3.5 pl-2.5 text-[13px] font-medium text-white/90">
-                  <span aria-hidden className="size-2 rounded-full bg-[var(--st-brand-bright)] shadow-[0_0_0_4px_rgba(56,189,248,0.2)]" />
-                  {c.negocio.nombre}
-                </p>
-                <h1 id="titulo-tienda" className="st-display mt-6 text-[clamp(2.5rem,5.2vw,4.55rem)] leading-[1.03] font-extrabold tracking-[-0.04em] text-balance">
-                  Tecnología y soporte que impulsan tu mundo
+          <section className="st-hero-stage" aria-labelledby="titulo-tienda">
+            {/* Fondo editorial a sangre completa en escritorio: el hardware se funde en el lienzo oscuro. */}
+            <div aria-hidden className="st-hero-backdrop hidden md:block">
+              <img src="/fotos/catalogo-portada.webp" alt="" fetchPriority="high" />
+            </div>
+
+            <div className="mx-auto max-w-7xl px-5 pt-0 pb-10 sm:px-8 md:pt-12 md:pb-11 lg:pt-14 lg:pb-12">
+              {/* Visual panorámico pegado a la cabecera en móvil con degradado inferior hacia el fondo. */}
+              <div className="relative -mx-5 mb-6 aspect-[16/9] overflow-hidden sm:-mx-8 md:hidden">
+                <img src="/fotos/catalogo-portada.webp" alt="" fetchPriority="high" className="size-full object-cover object-center" />
+                <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#081020] via-[#081020]/30 to-transparent" />
+              </div>
+
+              <div className="max-w-2xl">
+                <h1
+                  id="titulo-tienda"
+                  className="st-display st-hero-enter max-w-[14ch] text-[clamp(2.4rem,4.9vw,4.35rem)] leading-[0.98] font-extrabold tracking-[-0.045em] text-balance"
+                >
+                  Equipos, software y soporte en un solo lugar
                 </h1>
-                <p className="mt-5 max-w-[44ch] text-[16px] leading-relaxed text-white/72 sm:text-[17.5px]">
-                  Computadoras, celulares, accesorios, suscripciones digitales y centro de servicio técnico. Consulta precios y existencias al momento por WhatsApp.
+                <p
+                  className="st-hero-enter mt-5 max-w-[44ch] text-[16px] leading-relaxed text-white/75 sm:text-[17.5px]"
+                  style={{ animationDelay: "70ms" }}
+                >
+                  Computadoras, celulares, suscripciones digitales y reparación técnica. Consulta existencias y pide directo por WhatsApp.
                 </p>
-                <div className="mt-8 flex flex-wrap items-center gap-3">
+                <div className="st-hero-enter mt-7 flex flex-wrap items-center gap-3" style={{ animationDelay: "130ms" }}>
                   <a href="#catalogo" className="st-btn st-btn-cyan st-btn-lg">
-                    Explorar catálogo <ArrowDown aria-hidden className="size-4" />
+                    Explorar catálogo
                   </a>
                   {contacto
                     ? <a href={contacto} target="_blank" rel="noopener noreferrer" className="st-btn st-btn-vidrio st-btn-lg font-medium">
@@ -103,23 +123,38 @@ export default async function Inicio({ searchParams }: PageProps<"/">) {
                 </div>
               </div>
 
-              <div className="relative mx-auto w-full max-w-[540px] pb-8 md:pb-0">
-                <div className="st-hero-foto relative aspect-[5/4] overflow-hidden">
-                  <img src="/fotos/catalogo-portada.webp" alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
-                  <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-[#0b1324]/55 via-transparent to-transparent" />
+              {/* Vitrina en vivo de cristal oscuro con artículos reales del catálogo. */}
+              {vitrina.length > 0 && (
+                <div className="st-hero-enter mt-10 lg:mt-14" style={{ animationDelay: "190ms" }}>
+                  <p className="mb-3 text-[12.5px] font-medium text-white/60">En vitrina ahora</p>
+                  <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {vitrina.map(item => {
+                      const servicio = item.tipoCatalogo === "servicio";
+                      return (
+                        <li key={item.id}>
+                          <Link href={"/catalogo/" + item.id} prefetch={false} className="st-vitrina-item">
+                            <span className={"grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl " + (servicio ? "bg-[var(--st-brand-soft)]" : "bg-white")}>
+                              {item.fotoId
+                                ? <img src={urlFotoCatalogo(item.id, item.fotoId)} alt="" className={"size-full object-contain p-1.5" + (servicio ? "" : " mix-blend-multiply")} />
+                                : servicio
+                                  ? <Sparkles aria-hidden className="size-5 text-[var(--st-brand)]" />
+                                  : <Laptop aria-hidden className="size-5 text-[var(--st-brand)]" />}
+                            </span>
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-[12px] font-medium text-white/60">
+                                {servicio ? (item.categoria === "Suscripciones" || item.categoria === "Licencias" ? "Suscripción" : "Servicio") : item.categoria}
+                              </span>
+                              <span className="st-display mt-0.5 block truncate text-[14.5px] font-bold text-white">{item.nombre}</span>
+                              <span className="st-precio mt-0.5 block text-[16px] font-extrabold text-[var(--st-brand-bright)]">{importeTienda(item.precio)}</span>
+                            </span>
+                            <ArrowRight aria-hidden className="size-4 shrink-0 text-white/40" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
                 </div>
-                {destacado?.fotoId && <Link href={"/catalogo/" + destacado.id} prefetch={false}
-                  className="st-destacado absolute right-3 -bottom-2 flex w-[min(300px,88%)] items-center gap-3.5 p-3 sm:-right-4 md:-bottom-5 md:-left-8 md:right-auto">
-                  <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-[var(--st-stage)]">
-                    <img src={urlFotoCatalogo(destacado.id, destacado.fotoId)} alt="" className="size-full object-contain p-1.5 mix-blend-multiply" />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[12px] font-medium text-[var(--st-muted)]">Destacado en tienda</span>
-                    <span className="st-display block truncate text-[15px] font-bold">{destacado.nombre}</span>
-                    <span className="st-precio block text-[17px] font-extrabold text-[var(--st-brand)]">{importeTienda(destacado.precio)}</span>
-                  </span>
-                </Link>}
-              </div>
+              )}
             </div>
           </section>
 
