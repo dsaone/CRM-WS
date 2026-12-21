@@ -1,15 +1,12 @@
-/* Tienda pública (/ y /catalogo/[id]). Todo vive bajo .storefront-theme para no tocar el panel. */
+/* Tienda pública (/ y /catalogo/[id]). Todo vive bajo .storefront-theme para no tocar el panel.
+   Una sola paleta clara: blanco y gris muy suave, azul como color de marca y ámbar solo para servicios. */
 @layer components {
 .storefront-theme {
-  --st-obsidian: #0b1324;
-  --st-navy: #121e36;
-  --st-navy-hover: #182847;
   --st-brand: #1d4ed8;
   --st-brand-hover: #1e40af;
-  --st-brand-bright: #38bdf8;
-  --st-brand-soft: #ebf3ff;
+  --st-brand-soft: #eaf1fe;
   --st-amber: #f59e0b;
-  --st-amber-text: #d97706;
+  --st-amber-text: #b45309;
   --st-whatsapp: #16a34a;
   --st-whatsapp-hover: #15803d;
 
@@ -18,7 +15,7 @@
   --st-paper: #f6f8fb;
   --st-card: #ffffff;
   --st-stage: #f1f5f9;
-  --st-line: #e2e8f0;
+  --st-line: #e3e8ef;
   --st-ok: #15803d;
   --st-warn: #b45309;
   --st-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -40,26 +37,25 @@
 }
 
 .storefront-theme :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--st-brand-bright) 70%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--st-brand) 45%, transparent);
   outline-offset: 2px;
   border-radius: 10px;
 }
 
-/* Cabecera oscura fija estilo tienda tech corporativa. */
+/* Cabecera clara fija con un velo translúcido. */
 .storefront-theme .st-header {
-  background: rgba(11, 19, 36, 0.92);
-  -webkit-backdrop-filter: saturate(1.4) blur(16px);
-  backdrop-filter: saturate(1.4) blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  color: #fff;
+  background: rgba(255, 255, 255, 0.9);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid var(--st-line);
 }
 
 .storefront-theme .st-nav-link {
-  color: rgba(255, 255, 255, 0.76);
+  color: #3b4659;
   transition: color 160ms var(--st-ease);
 }
 .storefront-theme .st-nav-link:hover {
-  color: #fff;
+  color: var(--st-brand);
 }
 
 .storefront-theme .st-enlace {
@@ -99,28 +95,15 @@
   padding: 0 1.4rem;
   font-size: 15px;
 }
-.storefront-theme .st-btn-brand {
+.storefront-theme .st-btn-brand,
+.storefront-theme .st-btn-ink {
   background: var(--st-brand);
   color: #fff;
 }
-.storefront-theme .st-btn-brand:hover {
-  background: var(--st-brand-hover);
-  box-shadow: 0 10px 24px -12px rgba(29, 78, 216, 0.65);
-}
-.storefront-theme .st-btn-cyan {
-  background: var(--st-brand-bright);
-  color: var(--st-obsidian);
-}
-.storefront-theme .st-btn-cyan:hover {
-  background: #7dd3fc;
-  box-shadow: 0 10px 26px -12px rgba(56, 189, 248, 0.6);
-}
-.storefront-theme .st-btn-ink {
-  background: var(--st-obsidian);
-  color: #fff;
-}
+.storefront-theme .st-btn-brand:hover,
 .storefront-theme .st-btn-ink:hover {
-  background: #1a2a47;
+  background: var(--st-brand-hover);
+  box-shadow: 0 10px 22px -12px rgba(29, 78, 216, 0.55);
 }
 .storefront-theme .st-btn-linea {
   background: var(--st-card);
@@ -132,71 +115,30 @@
   color: var(--st-brand);
   background: #f8fbff;
 }
-.storefront-theme .st-btn-vidrio {
-  color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(255, 255, 255, 0.06);
-}
-.storefront-theme .st-btn-vidrio:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.4);
-}
 .storefront-theme .st-btn-whatsapp {
   background: var(--st-whatsapp);
   color: #fff;
 }
 .storefront-theme .st-btn-whatsapp:hover {
   background: var(--st-whatsapp-hover);
-  box-shadow: 0 10px 24px -12px rgba(22, 163, 74, 0.6);
+  box-shadow: 0 10px 22px -12px rgba(22, 163, 74, 0.55);
 }
 
-/* Zona oscura superior: Hero cinemático a sangre completa + banda de categorías continua. */
-.storefront-theme .st-zona-oscura {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
+/* Portada: degradado claro, muy suave, del blanco al azul pálido. */
+.storefront-theme .st-hero {
   background:
-    radial-gradient(50% 60% at 12% 18%, rgba(29, 78, 216, 0.28), transparent 70%),
-    radial-gradient(45% 55% at 88% 78%, rgba(56, 189, 248, 0.14), transparent 72%),
-    linear-gradient(180deg, #070e1d 0%, #0a1428 65%, #0a1222 100%);
-  color: #fff;
+    radial-gradient(60% 70% at 85% 20%, rgba(29, 78, 216, 0.07), transparent 70%),
+    linear-gradient(180deg, #ffffff 0%, #f3f7fd 100%);
+  border-bottom: 1px solid var(--st-line);
 }
-
-.storefront-theme .st-hero-stage {
-  position: relative;
-  isolation: isolate;
+.storefront-theme .st-hero-foto {
   overflow: hidden;
+  border-radius: 22px;
+  border: 1px solid var(--st-line);
+  background: #eef4ff;
+  box-shadow: 0 30px 60px -40px rgba(15, 23, 42, 0.35);
 }
 
-/* Fotografía de hardware fundida directamente en el fondo oscuro sin recuadro. */
-.storefront-theme .st-hero-backdrop {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-}
-.storefront-theme .st-hero-backdrop img {
-  position: absolute;
-  right: 0;
-  top: 0;
-  height: 100%;
-  width: 66%;
-  object-fit: cover;
-  object-position: center 42%;
-  opacity: 0.92;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 20%, #000 44%, #000 100%);
-  mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.35) 20%, #000 44%, #000 100%);
-}
-.storefront-theme .st-hero-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(90deg, #070e1d 0%, rgba(7, 14, 29, 0.94) 36%, rgba(7, 14, 29, 0.38) 60%, rgba(7, 14, 29, 0.14) 100%),
-    linear-gradient(180deg, rgba(7, 14, 29, 0.25) 0%, transparent 28%, rgba(10, 18, 34, 0.55) 78%, #0a1222 100%);
-}
-
-/* Tarjetas de cristal oscuro para la vitrina en vivo del hero. */
 .storefront-theme .st-vitrina-item {
   display: flex;
   min-width: 0;
@@ -204,57 +146,53 @@
   gap: 0.9rem;
   padding: 0.7rem;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(11, 19, 36, 0.72);
-  -webkit-backdrop-filter: saturate(1.3) blur(18px);
-  backdrop-filter: saturate(1.3) blur(18px);
-  box-shadow: 0 18px 36px -24px rgba(2, 8, 23, 0.9);
-  transition: transform 200ms var(--st-ease), border-color 200ms var(--st-ease), background-color 200ms var(--st-ease);
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  transition: transform 200ms var(--st-ease), border-color 200ms var(--st-ease), box-shadow 200ms var(--st-ease);
 }
 .storefront-theme .st-vitrina-item:hover {
   transform: translateY(-2px);
-  border-color: rgba(56, 189, 248, 0.5);
-  background: rgba(15, 26, 48, 0.86);
+  border-color: color-mix(in srgb, var(--st-brand) 40%, var(--st-line));
+  box-shadow: 0 16px 30px -24px rgba(15, 23, 42, 0.35);
 }
 
 .storefront-theme .st-hero-enter {
   animation: st-hero-revelar 480ms var(--st-ease) backwards;
 }
 
-/* Tarjetas cuadradas de categorías en la banda oscura (inspiración Prodacom). */
+/* Accesos por categoría. */
 .storefront-theme .st-cat-tile {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0.75rem;
-  min-width: 132px;
-  min-height: 118px;
-  padding: 1rem 0.9rem;
+  gap: 0.65rem;
+  min-width: 128px;
+  min-height: 112px;
+  padding: 0.9rem;
   border-radius: 16px;
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.045);
-  color: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  color: var(--st-ink);
   text-align: center;
   cursor: pointer;
-  transition: background-color 180ms var(--st-ease), border-color 180ms var(--st-ease), transform 180ms var(--st-ease), color 180ms var(--st-ease);
+  transition: border-color 180ms var(--st-ease), transform 180ms var(--st-ease), box-shadow 180ms var(--st-ease), color 180ms var(--st-ease);
 }
 .storefront-theme .st-cat-tile:hover {
-  background: rgba(56, 189, 248, 0.12);
-  border-color: rgba(56, 189, 248, 0.45);
-  color: #fff;
+  border-color: color-mix(in srgb, var(--st-brand) 40%, var(--st-line));
+  color: var(--st-brand);
   transform: translateY(-2px);
+  box-shadow: 0 14px 28px -22px rgba(15, 23, 42, 0.35);
 }
 .storefront-theme .st-cat-tile svg {
-  color: var(--st-brand-bright);
+  color: var(--st-brand);
 }
 
-/* Barra de búsqueda elevada sobre lienzo claro. */
+/* Panel de búsqueda y filtros. */
 .storefront-theme .st-panel-filtro {
   border-radius: 20px;
   border: 1px solid var(--st-line);
   background: var(--st-card);
-  box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.25);
 }
 
 /* Pestañas segmentadas. */
@@ -274,7 +212,8 @@
   bottom: 4px;
   left: 4px;
   border-radius: 9px;
-  background: var(--st-obsidian);
+  background: var(--st-card);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
   transition: transform 260ms var(--st-ease);
 }
 .storefront-theme .st-pestana {
@@ -297,7 +236,7 @@
   }
 }
 .storefront-theme .st-pestana[aria-selected="true"] {
-  color: #fff;
+  color: var(--st-brand);
 }
 .storefront-theme .st-pestana:not([aria-selected="true"]):hover {
   color: var(--st-ink);
@@ -321,7 +260,7 @@
 }
 .storefront-theme .st-chip[aria-pressed="true"] {
   background: var(--st-brand-soft);
-  border-color: color-mix(in srgb, var(--st-brand) 38%, transparent);
+  border-color: color-mix(in srgb, var(--st-brand) 35%, transparent);
   color: var(--st-brand);
 }
 
@@ -379,7 +318,7 @@
   background: var(--st-stage);
 }
 .storefront-theme .st-tarjeta[data-tipo="servicio"] .st-escenario {
-  background: linear-gradient(145deg, #ebf3ff 0%, #dceaff 100%);
+  background: var(--st-brand-soft);
 }
 .storefront-theme .st-escenario img {
   width: 100%;
@@ -411,8 +350,9 @@
   white-space: nowrap;
 }
 .storefront-theme .st-badge-servicio {
-  background: var(--st-amber);
-  color: var(--st-obsidian);
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
 }
 .storefront-theme .st-badge-flotante {
   position: absolute;
@@ -426,19 +366,16 @@
   background: currentColor;
 }
 
-/* Bloque oscuro "Compra como prefieras" (inspiración Prodacom). */
+/* Cómo comprar: tarjeta clara con un toque de azul. */
 .storefront-theme .st-pasos-card {
   position: relative;
   overflow: hidden;
   border-radius: 26px;
-  background:
-    radial-gradient(50% 90% at 90% 10%, rgba(56, 189, 248, 0.2), transparent 65%),
-    radial-gradient(45% 80% at 8% 95%, rgba(29, 78, 216, 0.26), transparent 65%),
-    var(--st-obsidian);
-  color: #fff;
+  border: 1px solid var(--st-line);
+  background: linear-gradient(160deg, #f5f8ff 0%, #eef4ff 100%);
 }
 
-/* Botón flotante de WhatsApp (como en la referencia adjunta). */
+/* Botón flotante de WhatsApp. */
 .storefront-theme .st-fab-whatsapp {
   position: fixed;
   right: 20px;
@@ -452,13 +389,12 @@
   border-radius: 999px;
   background: var(--st-whatsapp);
   color: #fff;
-  box-shadow: 0 14px 30px -8px rgba(22, 163, 74, 0.65), 0 0 0 4px rgba(255, 255, 255, 0.9);
-  transition: transform 180ms var(--st-ease), background-color 180ms var(--st-ease), box-shadow 180ms var(--st-ease);
+  box-shadow: 0 12px 26px -8px rgba(22, 163, 74, 0.55), 0 0 0 4px #fff;
+  transition: transform 180ms var(--st-ease), background-color 180ms var(--st-ease);
 }
 .storefront-theme .st-fab-whatsapp:hover {
   background: var(--st-whatsapp-hover);
   transform: translateY(-2px) scale(1.04);
-  box-shadow: 0 18px 34px -8px rgba(22, 163, 74, 0.72), 0 0 0 4px #fff;
 }
 }
 

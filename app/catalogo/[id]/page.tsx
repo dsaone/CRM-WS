@@ -42,12 +42,12 @@ export default async function DetalleArticulo({ params }: Props) {
 
   return (
     <MarcoCatalogo nombre={c.negocio.nombre} logo={c.negocio.logoUrl} contacto={contacto}>
-      <div className="bg-[var(--st-obsidian)] text-white">
+      <div className="border-b border-[var(--st-line)] bg-[var(--st-card)]">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3.5 text-[13.5px] sm:px-8">
-          <Link href="/#catalogo" prefetch={false} className="st-nav-link inline-flex items-center gap-2 font-medium">
+          <Link href="/#catalogo" prefetch={false} className="st-enlace inline-flex items-center gap-2 font-medium">
             <ArrowLeft aria-hidden className="size-4" /> Volver al catálogo
           </Link>
-          <span className="truncate text-white/55">{articulo.categoria} · SKU {articulo.sku}</span>
+          <span className="truncate text-[var(--st-muted)]">{articulo.categoria} · SKU {articulo.sku}</span>
         </div>
       </div>
 
