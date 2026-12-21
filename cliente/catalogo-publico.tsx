@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpDown, Box, KeyRound, MessageCircle, Search, Sparkles, Wrench, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ArrowUpDown, Box, KeyRound, MessageCircle, Search, Sparkles, Wrench, X, ZoomIn } from "lucide-react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { enlaceWhatsApp } from "@/lib/configuracion";
 import { consultaDeArticulo, detalleArticulo, disponibleArticulo, importeTienda, urlFotoCatalogo, type Articulo } from "@/lib/tienda";
 
@@ -75,22 +75,52 @@ function FotoVacia({ articulo }: { articulo: Articulo }) {
 export function GaleriaProducto({ articulo }: { articulo: Articulo }) {
   const fotos = articulo.fotosIds ?? (articulo.fotoId ? [articulo.fotoId] : []);
   const [seleccion, setSeleccion] = useState(0);
+  const [zoom, setZoom] = useState({ activo: false, x: 50, y: 50 });
   const activa = fotos[seleccion];
   const servicio = esServicio(articulo);
   const fondo = servicio ? "bg-[linear-gradient(145deg,#ebf3ff,#dceaff)]" : "bg-[var(--st-stage)]";
   const mezcla = servicio ? "rounded-xl" : "mix-blend-multiply";
+
+  const moverLupa = (e: MouseEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+    const y = Math.min(100, Math.max(0, ((e.clientY - r.top) / r.height) * 100));
+    setZoom({ activo: true, x, y });
+  };
+
   return (
     <div className="min-w-0">
-      <div className={`grid aspect-square w-full place-items-center overflow-hidden rounded-[22px] border border-[var(--st-line)] sm:aspect-[5/4] ${fondo}`}>
-        {activa ? <img key={activa} src={urlFotoCatalogo(articulo.id, activa)} alt={articulo.nombre + ", foto " + (seleccion + 1)}
-          fetchPriority="high" className={`size-full object-contain p-6 sm:p-10 ${mezcla}`} /> : <FotoVacia articulo={articulo} />}
+      <div
+        onMouseEnter={activa ? moverLupa : undefined}
+        onMouseMove={activa ? moverLupa : undefined}
+        onMouseLeave={() => setZoom(z => (z.activo ? { ...z, activo: false } : z))}
+        className={`st-galeria-visor relative flex min-h-[280px] w-full items-center justify-center overflow-hidden rounded-[22px] border border-[var(--st-line)] p-4 sm:min-h-[380px] sm:p-6 ${fondo} ${activa ? "cursor-zoom-in" : ""}`}
+      >
+        {activa ? (
+          <>
+            <img
+              key={activa}
+              src={urlFotoCatalogo(articulo.id, activa)}
+              alt={articulo.nombre + ", foto " + (seleccion + 1)}
+              fetchPriority="high"
+              style={zoom.activo ? { transformOrigin: `${zoom.x}% ${zoom.y}%`, transform: "scale(2.05)" } : undefined}
+              className={`block h-auto max-h-[520px] w-auto max-w-full object-contain transition-transform duration-150 ease-out will-change-transform ${mezcla}`}
+            />
+            <span
+              aria-hidden
+              className={`pointer-events-none absolute right-3 bottom-3 hidden items-center gap-1.5 rounded-full border border-[var(--st-line)] bg-white/90 px-3 py-1 text-[12px] font-medium text-[var(--st-muted)] shadow-sm backdrop-blur-sm transition-opacity duration-200 sm:inline-flex ${zoom.activo ? "opacity-0" : "opacity-100"}`}
+            >
+              <ZoomIn className="size-3.5 text-[var(--st-brand)]" /> Pasa el cursor para acercar
+            </span>
+          </>
+        ) : <FotoVacia articulo={articulo} />}
       </div>
       {fotos.length > 1 && <ul className="mt-3 flex flex-wrap gap-2.5" aria-label="Fotos del artículo">
         {fotos.map((id, indice) => <li key={id}>
-          <button type="button" aria-label={"Ver foto " + (indice + 1)} aria-pressed={indice === seleccion} onClick={() => setSeleccion(indice)}
-            className={"size-16 cursor-pointer overflow-hidden rounded-xl border bg-[var(--st-stage)] p-1.5 transition sm:size-20 " +
+          <button type="button" aria-label={"Ver foto " + (indice + 1)} aria-pressed={indice === seleccion} onClick={() => { setSeleccion(indice); setZoom({ activo: false, x: 50, y: 50 }); }}
+            className={"flex size-16 cursor-pointer items-center justify-center overflow-hidden rounded-xl border bg-[var(--st-stage)] p-1.5 transition sm:size-20 " +
               (indice === seleccion ? "border-[var(--st-brand)] ring-2 ring-[var(--st-brand)]/25" : "border-[var(--st-line)] hover:border-[#94a3b8]")}>
-            <img src={urlFotoCatalogo(articulo.id, id)} alt="" className={`size-full object-contain ${mezcla}`} />
+            <img src={urlFotoCatalogo(articulo.id, id)} alt="" className={`max-h-full max-w-full object-contain ${mezcla}`} />
           </button>
         </li>)}
       </ul>}
@@ -105,13 +135,20 @@ function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | n
   const datos = servicio ? [] : datosClave(a);
   const resumen = servicio ? resumenServicio(a) : "";
   const periodo = servicio ? periodoServicio(a) : "";
+  const accionFlotante = tieneWhatsApp
+    ? <ConsultarArticulo articulo={a} numero={numero} variante={servicio ? "servicio" : "producto"} className="w-full rounded-full shadow-[0_10px_24px_-10px_rgba(29,78,216,0.7)]" />
+    : <Link href={enlace} prefetch={false} className="st-btn st-btn-brand w-full rounded-full shadow-[0_10px_24px_-10px_rgba(29,78,216,0.7)]">Ver detalles</Link>;
+
   return (
     <li className="st-tarjeta" data-tipo={servicio ? "servicio" : "producto"} style={{ animationDelay: Math.min(orden, 8) * 35 + "ms" }}>
-      <Link href={enlace} prefetch={false} tabIndex={-1} aria-hidden className="st-escenario">
-        {a.fotoId ? <img src={urlFotoCatalogo(a.id, a.fotoId)} alt="" loading="lazy" /> : <FotoVacia articulo={a} />}
+      <div className="st-escenario">
+        <Link href={enlace} prefetch={false} tabIndex={-1} aria-hidden className="flex size-full items-center justify-center">
+          {a.fotoId ? <img src={urlFotoCatalogo(a.id, a.fotoId)} alt="" loading="lazy" /> : <FotoVacia articulo={a} />}
+        </Link>
         {servicio && <span className="st-badge st-badge-servicio st-badge-flotante">{etiquetaServicio(a)}</span>}
-      </Link>
-      <div className="flex flex-1 flex-col gap-3 px-5 pt-4 pb-5">
+        <div className="st-accion-hover">{accionFlotante}</div>
+      </div>
+      <div className="flex flex-1 flex-col gap-2.5 px-5 pt-4 pb-5">
         <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
           <span className="text-[12.5px] font-medium text-[var(--st-muted)]">{a.categoria}</span>
           {!servicio && <Disponibilidad stock={a.stock} />}
@@ -130,16 +167,18 @@ function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | n
             {periodo && <span className="text-[13px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
           </p>
         </div>
-        {servicio
-          ? (tieneWhatsApp
-            ? <ConsultarArticulo articulo={a} numero={numero} className="w-full" />
-            : <Link href={enlace} prefetch={false} className="st-btn st-btn-brand w-full">Ver detalles</Link>)
-          : tieneWhatsApp
-            ? <div className="grid grid-cols-[1fr_auto] gap-2">
-              <Link href={enlace} prefetch={false} className="st-btn st-btn-ink">Ver detalles</Link>
-              <ConsultarArticulo articulo={a} numero={numero} variante="compacto" />
-            </div>
-            : <Link href={enlace} prefetch={false} className="st-btn st-btn-ink w-full">Ver detalles</Link>}
+        <div className="st-accion-movil pt-1">
+          {servicio
+            ? (tieneWhatsApp
+              ? <ConsultarArticulo articulo={a} numero={numero} className="w-full" />
+              : <Link href={enlace} prefetch={false} className="st-btn st-btn-brand w-full">Ver detalles</Link>)
+            : tieneWhatsApp
+              ? <div className="grid grid-cols-[1fr_auto] gap-2">
+                <Link href={enlace} prefetch={false} className="st-btn st-btn-ink">Ver detalles</Link>
+                <ConsultarArticulo articulo={a} numero={numero} variante="compacto" />
+              </div>
+              : <Link href={enlace} prefetch={false} className="st-btn st-btn-ink w-full">Ver detalles</Link>}
+        </div>
       </div>
     </li>
   );

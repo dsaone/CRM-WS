@@ -304,13 +304,15 @@
   animation: st-entrar 240ms var(--st-ease) backwards;
 }
 .storefront-theme .st-tarjeta:hover {
-  transform: translateY(-2px);
+  transform: translateY(-4px);
   border-color: #cbd5e1;
-  box-shadow: 0 22px 42px -28px rgba(15, 23, 42, 0.28);
+  box-shadow: 0 24px 48px -28px rgba(15, 23, 42, 0.32);
 }
 .storefront-theme .st-escenario {
   position: relative;
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   aspect-ratio: 4 / 3;
   margin: 10px 10px 0;
   overflow: hidden;
@@ -321,11 +323,14 @@
   background: var(--st-brand-soft);
 }
 .storefront-theme .st-escenario img {
-  width: 100%;
-  height: 100%;
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
   object-fit: contain;
-  padding: 1.25rem;
-  transition: transform 380ms var(--st-ease);
+  padding: 1rem;
+  transition: transform 420ms var(--st-ease);
 }
 .storefront-theme .st-tarjeta[data-tipo="producto"] .st-escenario img {
   mix-blend-mode: multiply;
@@ -335,7 +340,35 @@
   border-radius: 10px;
 }
 .storefront-theme .st-tarjeta:hover .st-escenario img {
-  transform: scale(1.035);
+  transform: scale(1.1);
+}
+
+/* Efecto Cecomsa: botón flotante que se desliza hacia arriba al pasar el cursor sobre la tarjeta. */
+.storefront-theme .st-accion-hover {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .storefront-theme .st-accion-hover {
+    display: block;
+    position: absolute;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    z-index: 2;
+    opacity: 0;
+    transform: translateY(14px);
+    pointer-events: none;
+    transition: opacity 220ms var(--st-ease), transform 240ms var(--st-ease);
+  }
+  .storefront-theme .st-tarjeta:hover .st-accion-hover,
+  .storefront-theme .st-tarjeta:focus-within .st-accion-hover {
+    opacity: 1;
+    transform: translateY(0);
+    pointer-events: auto;
+  }
+  .storefront-theme .st-accion-movil {
+    display: none;
+  }
 }
 
 .storefront-theme .st-badge {
