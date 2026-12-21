@@ -37,16 +37,22 @@ export default async function DetalleArticulo({ params }: Props) {
   const ficha = Object.entries(campos).flatMap(([k, nombre]) => articulo.especificaciones?.[k] ? [{ nombre, valor: articulo.especificaciones[k] }] : []);
   const periodo = servicio ? articulo.especificaciones?.duracion?.trim() : "";
   const garantias = servicio
-    ? [{ Icono: Headset, texto: "Te guiamos en la activación por WhatsApp" }]
-    : [{ Icono: ShieldCheck, texto: "Garantía en cada equipo" }, { Icono: Truck, texto: "Envíos a todo el país" }];
+    ? [{ Icono: Headset, texto: "Activación guiada y soporte por WhatsApp" }]
+    : [{ Icono: ShieldCheck, texto: "Garantía y respaldo técnico" }, { Icono: Truck, texto: "Envíos y entrega coordinada" }];
 
   return (
     <MarcoCatalogo nombre={c.negocio.nombre} logo={c.negocio.logoUrl} contacto={contacto}>
-      <main className="mx-auto max-w-7xl px-5 pt-6 pb-10 sm:px-8 sm:pt-8">
-        <Link href="/#catalogo" prefetch={false} className="st-enlace mb-6 inline-flex min-h-10 items-center gap-2 rounded-lg text-sm font-medium">
-          <ArrowLeft aria-hidden className="size-4" /> Volver al catálogo
-        </Link>
-        <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[1.08fr_1fr] md:gap-12 lg:gap-16">
+      <div className="bg-[var(--st-obsidian)] text-white">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-3.5 text-[13.5px] sm:px-8">
+          <Link href="/#catalogo" prefetch={false} className="st-nav-link inline-flex items-center gap-2 font-medium">
+            <ArrowLeft aria-hidden className="size-4" /> Volver al catálogo
+          </Link>
+          <span className="truncate text-white/55">{articulo.categoria} · SKU {articulo.sku}</span>
+        </div>
+      </div>
+
+      <main className="mx-auto max-w-7xl px-5 pt-8 pb-16 sm:px-8 sm:pt-10">
+        <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[1.06fr_1fr] md:gap-12 lg:gap-16">
           <GaleriaProducto articulo={articulo} />
           <section className="min-w-0 md:sticky md:top-24">
             <div className="flex flex-wrap items-center gap-2">
@@ -54,27 +60,37 @@ export default async function DetalleArticulo({ params }: Props) {
               <span className="st-badge border border-[var(--st-line)] bg-[var(--st-card)] text-[var(--st-muted)]">{articulo.categoria}</span>
               <Disponibilidad stock={articulo.stock} servicio={servicio} />
             </div>
-            <h1 className="st-display mt-4 text-[clamp(2rem,3.8vw,3.25rem)] leading-[1.06] font-extrabold tracking-[-0.04em] break-words text-balance">
+            <h1 className="st-display mt-4 text-[clamp(1.9rem,3.6vw,3.1rem)] leading-[1.08] font-extrabold tracking-[-0.035em] break-words text-balance">
               {articulo.nombre}
             </h1>
-            <p className="mt-2 text-[13px] text-[var(--st-muted)]">SKU {articulo.sku}</p>
-            <p className="mt-6 flex items-baseline gap-2">
-              <span className="st-precio text-[36px] leading-none font-extrabold">{importeTienda(articulo.precio)}</span>
-              {periodo && <span className="text-[15px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
-            </p>
-            {articulo.descripcion && <p className="mt-6 max-w-[62ch] leading-relaxed whitespace-pre-wrap text-[#33454c]">{articulo.descripcion}</p>}
+            <p className="mt-2 text-[13px] text-[var(--st-muted)]">Referencia: {articulo.sku}</p>
 
-            {ficha.length > 0 && <dl className="mt-6 divide-y divide-[var(--st-line)] overflow-hidden rounded-2xl border border-[var(--st-line)] bg-[var(--st-card)]">
-              {ficha.map(({ nombre, valor }) => <div key={nombre} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-4 px-4 py-3 text-[14.5px]">
-                <dt className="text-[var(--st-muted)]">{nombre}</dt>
-                <dd className="font-medium break-words">{valor}</dd>
-              </div>)}
-            </dl>}
+            <div className="mt-6 rounded-2xl border border-[var(--st-line)] bg-[var(--st-card)] p-5">
+              <p className="text-[12px] font-medium text-[var(--st-muted)]">Precio</p>
+              <p className="mt-1 flex items-baseline gap-2">
+                <span className="st-precio text-[34px] leading-none font-extrabold text-[var(--st-brand)]">{importeTienda(articulo.precio)}</span>
+                {periodo && <span className="text-[15px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
+              </p>
+              <div className="mt-5">
+                <ConsultarArticulo articulo={articulo} numero={numero} className="st-btn-lg w-full sm:w-auto sm:px-6" />
+              </div>
+            </div>
 
-            <div className="mt-7"><ConsultarArticulo articulo={articulo} numero={numero} className="st-btn-lg w-full sm:w-auto sm:px-6" /></div>
+            {articulo.descripcion && <p className="mt-6 max-w-[62ch] leading-relaxed whitespace-pre-wrap text-[#334155]">{articulo.descripcion}</p>}
+
+            {ficha.length > 0 && <div className="mt-6">
+              <h2 className="st-display mb-3 text-[16px] font-bold">Especificaciones</h2>
+              <dl className="divide-y divide-[var(--st-line)] overflow-hidden rounded-2xl border border-[var(--st-line)] bg-[var(--st-card)]">
+                {ficha.map(({ nombre, valor }) => <div key={nombre} className="grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-4 px-4 py-3 text-[14.5px]">
+                  <dt className="text-[var(--st-muted)]">{nombre}</dt>
+                  <dd className="font-medium break-words">{valor}</dd>
+                </div>)}
+              </dl>
+            </div>}
+
             <ul className="mt-6 flex flex-wrap gap-x-6 gap-y-2.5 border-t border-[var(--st-line)] pt-5 text-[13.5px] text-[var(--st-muted)]">
               {garantias.map(({ Icono, texto }) => <li key={texto} className="inline-flex items-center gap-2">
-                <Icono aria-hidden className="size-[18px] text-[var(--st-petrol)]" strokeWidth={1.9} /> {texto}
+                <Icono aria-hidden className="size-[18px] text-[var(--st-brand)]" strokeWidth={1.9} /> {texto}
               </li>)}
             </ul>
           </section>

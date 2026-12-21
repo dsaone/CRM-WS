@@ -1,19 +1,26 @@
 /* Tienda pública (/ y /catalogo/[id]). Todo vive bajo .storefront-theme para no tocar el panel. */
 @layer components {
 .storefront-theme {
-  --st-ink: #0f1f26;
-  --st-petrol: #0b4f57;
-  --st-petrol-deep: #082f35;
-  --st-petrol-soft: #e3efef;
-  --st-mango: #f2a93b;
-  --st-mango-soft: #fdf1dd;
-  --st-paper: #f4f6f5;
+  --st-obsidian: #0b1324;
+  --st-navy: #121e36;
+  --st-navy-hover: #182847;
+  --st-brand: #1d4ed8;
+  --st-brand-hover: #1e40af;
+  --st-brand-bright: #38bdf8;
+  --st-brand-soft: #ebf3ff;
+  --st-amber: #f59e0b;
+  --st-amber-text: #d97706;
+  --st-whatsapp: #16a34a;
+  --st-whatsapp-hover: #15803d;
+
+  --st-ink: #0f172a;
+  --st-muted: #526075;
+  --st-paper: #f6f8fb;
   --st-card: #ffffff;
-  --st-stage: #edf0ef;
-  --st-line: #dde3e1;
-  --st-muted: #55656b;
-  --st-ok: #1e7a4c;
-  --st-warn: #9a5b0b;
+  --st-stage: #f1f5f9;
+  --st-line: #e2e8f0;
+  --st-ok: #15803d;
+  --st-warn: #b45309;
   --st-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
 
   background: var(--st-paper);
@@ -29,30 +36,38 @@
 .storefront-theme .st-precio {
   font-family: var(--st-fuente-titulo), var(--st-fuente-texto), sans-serif;
   font-variant-numeric: tabular-nums;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
 }
 
 .storefront-theme :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--st-petrol) 55%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--st-brand-bright) 70%, transparent);
   outline-offset: 2px;
   border-radius: 10px;
 }
 
-/* Cabecera fija con un velo translúcido. */
+/* Cabecera oscura fija estilo tienda tech corporativa. */
 .storefront-theme .st-header {
-  background: color-mix(in srgb, var(--st-card) 82%, transparent);
-  -webkit-backdrop-filter: saturate(1.4) blur(14px);
-  backdrop-filter: saturate(1.4) blur(14px);
-  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 80%, transparent);
+  background: rgba(11, 19, 36, 0.92);
+  -webkit-backdrop-filter: saturate(1.4) blur(16px);
+  backdrop-filter: saturate(1.4) blur(16px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  color: #fff;
+}
+
+.storefront-theme .st-nav-link {
+  color: rgba(255, 255, 255, 0.76);
+  transition: color 160ms var(--st-ease);
+}
+.storefront-theme .st-nav-link:hover {
+  color: #fff;
 }
 
 .storefront-theme .st-enlace {
-  position: relative;
   color: var(--st-muted);
   transition: color 160ms var(--st-ease);
 }
 .storefront-theme .st-enlace:hover {
-  color: var(--st-ink);
+  color: var(--st-brand);
 }
 
 /* Botones. */
@@ -62,8 +77,8 @@
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  border-radius: 12px;
-  padding: 0 1.1rem;
+  border-radius: 11px;
+  padding: 0 1.15rem;
   font-size: 14.5px;
   font-weight: 600;
   white-space: nowrap;
@@ -76,28 +91,36 @@
 }
 .storefront-theme .st-btn-sm {
   min-height: 40px;
-  padding: 0 0.9rem;
-  font-size: 14px;
+  padding: 0 0.95rem;
+  font-size: 13.5px;
 }
 .storefront-theme .st-btn-lg {
   min-height: 48px;
-  padding: 0 1.35rem;
+  padding: 0 1.4rem;
   font-size: 15px;
 }
+.storefront-theme .st-btn-brand {
+  background: var(--st-brand);
+  color: #fff;
+}
+.storefront-theme .st-btn-brand:hover {
+  background: var(--st-brand-hover);
+  box-shadow: 0 10px 24px -12px rgba(29, 78, 216, 0.65);
+}
+.storefront-theme .st-btn-cyan {
+  background: var(--st-brand-bright);
+  color: var(--st-obsidian);
+}
+.storefront-theme .st-btn-cyan:hover {
+  background: #7dd3fc;
+  box-shadow: 0 10px 26px -12px rgba(56, 189, 248, 0.6);
+}
 .storefront-theme .st-btn-ink {
-  background: var(--st-ink);
+  background: var(--st-obsidian);
   color: #fff;
 }
 .storefront-theme .st-btn-ink:hover {
-  background: #1d343e;
-}
-.storefront-theme .st-btn-petrol {
-  background: var(--st-petrol);
-  color: #fff;
-}
-.storefront-theme .st-btn-petrol:hover {
-  background: #0d6670;
-  box-shadow: 0 6px 18px -8px rgba(11, 79, 87, 0.55);
+  background: #1a2a47;
 }
 .storefront-theme .st-btn-linea {
   background: var(--st-card);
@@ -105,61 +128,101 @@
   border: 1px solid var(--st-line);
 }
 .storefront-theme .st-btn-linea:hover {
-  border-color: #b9c4c1;
-  background: #fafbfb;
-}
-.storefront-theme .st-btn-claro {
-  background: #fff;
-  color: var(--st-petrol-deep);
-}
-.storefront-theme .st-btn-claro:hover {
-  background: var(--st-mango-soft);
+  border-color: var(--st-brand);
+  color: var(--st-brand);
+  background: #f8fbff;
 }
 .storefront-theme .st-btn-vidrio {
   color: #fff;
-  border: 1px solid rgba(255, 255, 255, 0.28);
-  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
 }
 .storefront-theme .st-btn-vidrio:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.45);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.4);
+}
+.storefront-theme .st-btn-whatsapp {
+  background: var(--st-whatsapp);
+  color: #fff;
+}
+.storefront-theme .st-btn-whatsapp:hover {
+  background: var(--st-whatsapp-hover);
+  box-shadow: 0 10px 24px -12px rgba(22, 163, 74, 0.6);
 }
 
-/* Banner de entrada: petróleo con un foco de luz detrás de la foto. */
-.storefront-theme .st-hero {
+/* Zona oscura superior: Hero editorial + banda de categorías continua. */
+.storefront-theme .st-zona-oscura {
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  border-radius: 28px;
   background:
-    radial-gradient(60% 80% at 78% 45%, rgba(46, 160, 160, 0.42), transparent 70%),
-    radial-gradient(40% 50% at 12% 110%, rgba(242, 169, 59, 0.16), transparent 70%),
-    linear-gradient(160deg, #0b4f57 0%, #082f35 55%, #061f24 100%);
+    radial-gradient(55% 65% at 82% 28%, rgba(56, 189, 248, 0.22), transparent 68%),
+    radial-gradient(45% 55% at 18% 72%, rgba(29, 78, 216, 0.28), transparent 72%),
+    linear-gradient(180deg, #0b1324 0%, #0e1930 62%, #0a1222 100%);
   color: #fff;
 }
-.storefront-theme .st-hero::after {
+.storefront-theme .st-zona-oscura::before {
   content: "";
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
-  background-size: 44px 44px;
-  mask-image: radial-gradient(70% 70% at 70% 40%, #000 20%, transparent 75%);
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(75% 65% at 68% 35%, #000 15%, transparent 78%);
 }
+
 .storefront-theme .st-hero-foto {
-  border-radius: 20px;
-  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+  border-radius: 22px;
+  box-shadow: 0 38px 80px -28px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
+
 .storefront-theme .st-destacado {
-  background: rgba(255, 255, 255, 0.96);
+  background: rgba(255, 255, 255, 0.97);
   color: var(--st-ink);
-  border-radius: 18px;
-  box-shadow: 0 24px 50px -20px rgba(3, 20, 24, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.6);
+  border-radius: 16px;
+  box-shadow: 0 24px 50px -20px rgba(2, 8, 23, 0.72), 0 0 0 1px rgba(255, 255, 255, 0.65);
   transition: transform 220ms var(--st-ease);
 }
 .storefront-theme .st-destacado:hover {
   transform: translateY(-3px);
+}
+
+/* Tarjetas cuadradas de categorías en la banda oscura (inspiración Prodacom). */
+.storefront-theme .st-cat-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  min-width: 132px;
+  min-height: 118px;
+  padding: 1rem 0.9rem;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.045);
+  color: rgba(255, 255, 255, 0.88);
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 180ms var(--st-ease), border-color 180ms var(--st-ease), transform 180ms var(--st-ease), color 180ms var(--st-ease);
+}
+.storefront-theme .st-cat-tile:hover {
+  background: rgba(56, 189, 248, 0.12);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #fff;
+  transform: translateY(-2px);
+}
+.storefront-theme .st-cat-tile svg {
+  color: var(--st-brand-bright);
+}
+
+/* Barra de búsqueda elevada sobre lienzo claro. */
+.storefront-theme .st-panel-filtro {
+  border-radius: 20px;
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  box-shadow: 0 12px 32px -24px rgba(15, 23, 42, 0.25);
 }
 
 /* Pestañas segmentadas. */
@@ -169,8 +232,8 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   padding: 4px;
-  border-radius: 14px;
-  background: var(--st-card);
+  border-radius: 12px;
+  background: var(--st-stage);
   border: 1px solid var(--st-line);
 }
 .storefront-theme .st-pestanas-indicador {
@@ -178,22 +241,28 @@
   top: 4px;
   bottom: 4px;
   left: 4px;
-  border-radius: 10px;
-  background: var(--st-ink);
+  border-radius: 9px;
+  background: var(--st-obsidian);
   transition: transform 260ms var(--st-ease);
 }
 .storefront-theme .st-pestana {
   position: relative;
   z-index: 1;
   min-height: 38px;
-  padding: 0 1rem;
-  border-radius: 10px;
-  font-size: 14px;
+  padding: 0 0.55rem;
+  border-radius: 9px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--st-muted);
   cursor: pointer;
   transition: color 200ms var(--st-ease);
   white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .storefront-theme .st-pestana {
+    padding: 0 1rem;
+    font-size: 14px;
+  }
 }
 .storefront-theme .st-pestana[aria-selected="true"] {
   color: #fff;
@@ -204,7 +273,7 @@
 
 .storefront-theme .st-chip {
   min-height: 36px;
-  padding: 0 0.85rem;
+  padding: 0 0.9rem;
   border-radius: 999px;
   border: 1px solid var(--st-line);
   background: var(--st-card);
@@ -216,29 +285,31 @@
 }
 .storefront-theme .st-chip:hover {
   color: var(--st-ink);
-  border-color: #b9c4c1;
+  border-color: #cbd5e1;
 }
 .storefront-theme .st-chip[aria-pressed="true"] {
-  background: var(--st-petrol-soft);
-  border-color: color-mix(in srgb, var(--st-petrol) 35%, transparent);
-  color: var(--st-petrol);
+  background: var(--st-brand-soft);
+  border-color: color-mix(in srgb, var(--st-brand) 38%, transparent);
+  color: var(--st-brand);
 }
-.storefront-theme .st-chips-scroll {
+
+.storefront-theme .st-scroll-oculto {
   scrollbar-width: none;
 }
-.storefront-theme .st-chips-scroll::-webkit-scrollbar {
+.storefront-theme .st-scroll-oculto::-webkit-scrollbar {
   display: none;
 }
 
 .storefront-theme .st-buscador {
   border: 1px solid var(--st-line);
-  background: var(--st-card);
-  border-radius: 14px;
-  transition: border-color 160ms var(--st-ease), box-shadow 160ms var(--st-ease);
+  background: var(--st-paper);
+  border-radius: 12px;
+  transition: border-color 160ms var(--st-ease), box-shadow 160ms var(--st-ease), background-color 160ms var(--st-ease);
 }
 .storefront-theme .st-buscador:focus-within {
-  border-color: var(--st-petrol);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-petrol) 18%, transparent);
+  background: var(--st-card);
+  border-color: var(--st-brand);
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.14);
 }
 .storefront-theme .st-buscador input {
   outline: none;
@@ -248,49 +319,49 @@
   display: none;
 }
 
-/* Tarjetas. */
+/* Tarjetas de catálogo. */
 .storefront-theme .st-tarjeta {
   position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
   overflow: hidden;
-  border-radius: 20px;
+  border-radius: 18px;
   border: 1px solid var(--st-line);
   background: var(--st-card);
   transition: transform 220ms var(--st-ease), box-shadow 220ms var(--st-ease), border-color 220ms var(--st-ease);
-  animation: st-entrar 260ms var(--st-ease) backwards;
+  animation: st-entrar 240ms var(--st-ease) backwards;
 }
 .storefront-theme .st-tarjeta:hover {
   transform: translateY(-2px);
-  border-color: #c9d2cf;
-  box-shadow: 0 22px 40px -28px rgba(15, 31, 38, 0.35);
+  border-color: #cbd5e1;
+  box-shadow: 0 22px 42px -28px rgba(15, 23, 42, 0.28);
 }
 .storefront-theme .st-escenario {
   position: relative;
   display: block;
   aspect-ratio: 4 / 3;
-  margin: 8px 8px 0;
+  margin: 10px 10px 0;
   overflow: hidden;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--st-stage);
 }
 .storefront-theme .st-tarjeta[data-tipo="servicio"] .st-escenario {
-  background: linear-gradient(150deg, #e3efef 0%, #d3e6e6 100%);
+  background: linear-gradient(145deg, #ebf3ff 0%, #dceaff 100%);
 }
 .storefront-theme .st-escenario img {
   width: 100%;
   height: 100%;
   object-fit: contain;
   padding: 1.25rem;
-  transition: transform 400ms var(--st-ease);
+  transition: transform 380ms var(--st-ease);
 }
 .storefront-theme .st-tarjeta[data-tipo="producto"] .st-escenario img {
   mix-blend-mode: multiply;
 }
 .storefront-theme .st-tarjeta[data-tipo="servicio"] .st-escenario img {
   padding: 0.75rem;
-  border-radius: 12px;
+  border-radius: 10px;
 }
 .storefront-theme .st-tarjeta:hover .st-escenario img {
   transform: scale(1.035);
@@ -301,15 +372,15 @@
   align-items: center;
   gap: 0.35rem;
   min-height: 24px;
-  padding: 0 0.6rem;
+  padding: 0 0.65rem;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
 }
 .storefront-theme .st-badge-servicio {
-  background: var(--st-mango);
-  color: var(--st-ink);
+  background: var(--st-amber);
+  color: var(--st-obsidian);
 }
 .storefront-theme .st-badge-flotante {
   position: absolute;
@@ -321,6 +392,41 @@
   height: 7px;
   border-radius: 999px;
   background: currentColor;
+}
+
+/* Bloque oscuro "Compra como prefieras" (inspiración Prodacom). */
+.storefront-theme .st-pasos-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 26px;
+  background:
+    radial-gradient(50% 90% at 90% 10%, rgba(56, 189, 248, 0.2), transparent 65%),
+    radial-gradient(45% 80% at 8% 95%, rgba(29, 78, 216, 0.26), transparent 65%),
+    var(--st-obsidian);
+  color: #fff;
+}
+
+/* Botón flotante de WhatsApp (como en la referencia adjunta). */
+.storefront-theme .st-fab-whatsapp {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 45;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 999px;
+  background: var(--st-whatsapp);
+  color: #fff;
+  box-shadow: 0 14px 30px -8px rgba(22, 163, 74, 0.65), 0 0 0 4px rgba(255, 255, 255, 0.9);
+  transition: transform 180ms var(--st-ease), background-color 180ms var(--st-ease), box-shadow 180ms var(--st-ease);
+}
+.storefront-theme .st-fab-whatsapp:hover {
+  background: var(--st-whatsapp-hover);
+  transform: translateY(-2px) scale(1.04);
+  box-shadow: 0 18px 34px -8px rgba(22, 163, 74, 0.72), 0 0 0 4px #fff;
 }
 }
 

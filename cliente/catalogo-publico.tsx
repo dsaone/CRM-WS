@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Box, KeyRound, MessageCircle, Search, Sparkles, Wrench, X } from "lucide-react";
+import { ArrowUpDown, Box, KeyRound, MessageCircle, Search, Sparkles, Wrench, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { enlaceWhatsApp } from "@/lib/configuracion";
 import { consultaDeArticulo, detalleArticulo, disponibleArticulo, importeTienda, urlFotoCatalogo, type Articulo } from "@/lib/tienda";
@@ -9,6 +9,7 @@ import { consultaDeArticulo, detalleArticulo, disponibleArticulo, importeTienda,
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es");
 
 export type FiltroTipo = "todos" | "producto" | "servicio";
+type OrdenCatalogo = "destacados" | "menor" | "mayor";
 
 export const esServicio = (a: Pick<Articulo, "tipoCatalogo">) => a.tipoCatalogo === "servicio";
 const esSuscripcion = (a: Pick<Articulo, "categoria">) => a.categoria === "Suscripciones" || a.categoria === "Licencias";
@@ -31,10 +32,10 @@ function resumenServicio(a: Articulo): string {
 const periodoServicio = (a: Articulo) => a.especificaciones?.duracion?.trim() || "";
 
 export function Disponibilidad({ stock, servicio }: { stock: number; servicio?: boolean }) {
-  if (servicio) return <span className="st-badge bg-[var(--st-petrol-soft)] text-[var(--st-petrol)]"><span aria-hidden className="st-punto" />Disponible</span>;
+  if (servicio) return <span className="st-badge bg-[var(--st-brand-soft)] text-[var(--st-brand)]"><span aria-hidden className="st-punto" />Disponible</span>;
   return stock > 0
-    ? <span className="st-badge bg-[#e6f3ec] text-[var(--st-ok)]"><span aria-hidden className="st-punto" />En stock</span>
-    : <span className="st-badge bg-[#fbf0df] text-[var(--st-warn)]"><span aria-hidden className="st-punto" />Agotado</span>;
+    ? <span className="st-badge bg-[#e7f6ec] text-[var(--st-ok)]"><span aria-hidden className="st-punto" />En stock</span>
+    : <span className="st-badge bg-[#fef3c7] text-[var(--st-warn)]"><span aria-hidden className="st-punto" />Agotado</span>;
 }
 
 type Variante = "producto" | "servicio" | "compacto";
@@ -50,7 +51,7 @@ export function ConsultarArticulo({ articulo, numero, variante, className = "" }
     ? (esSuscripcion(articulo) ? "Activar por WhatsApp" : "Solicitar por WhatsApp")
     : tipo === "compacto" ? (disponible ? "Consultar" : "Reposición")
     : disponible ? "Consultar por WhatsApp" : "Consultar reposición";
-  const estilo = tipo === "servicio" ? "st-btn-petrol" : tipo === "compacto" ? "st-btn-linea" : "st-btn-ink";
+  const estilo = tipo === "servicio" ? "st-btn-brand" : tipo === "compacto" ? "st-btn-linea" : "st-btn-ink";
   return (
     <a href={enlace} target="_blank" rel="noopener noreferrer" aria-label={texto.replace("por WhatsApp", "").trim() + " " + articulo.nombre + " por WhatsApp"}
       className={`st-btn ${estilo} ${className}`}>
@@ -65,8 +66,8 @@ function FotoVacia({ articulo }: { articulo: Articulo }) {
     : esSuscripcion(articulo) ? KeyRound
     : articulo.categoria === "Reparación" || articulo.categoria === "Instalación" ? Wrench : Sparkles;
   return <div className="grid size-full place-items-center text-[var(--st-muted)]">
-    <span className="grid size-16 place-items-center rounded-2xl bg-white/70 shadow-[0_1px_0_rgba(15,31,38,0.06)]">
-      <Icono aria-hidden className="size-7" strokeWidth={1.5} />
+    <span className="grid size-16 place-items-center rounded-2xl bg-white/80 shadow-[0_2px_8px_rgba(15,23,42,0.06)]">
+      <Icono aria-hidden className="size-7 text-[var(--st-brand)]" strokeWidth={1.6} />
     </span>
   </div>;
 }
@@ -76,11 +77,11 @@ export function GaleriaProducto({ articulo }: { articulo: Articulo }) {
   const [seleccion, setSeleccion] = useState(0);
   const activa = fotos[seleccion];
   const servicio = esServicio(articulo);
-  const fondo = servicio ? "bg-[linear-gradient(150deg,#e3efef,#d3e6e6)]" : "bg-[var(--st-stage)]";
+  const fondo = servicio ? "bg-[linear-gradient(145deg,#ebf3ff,#dceaff)]" : "bg-[var(--st-stage)]";
   const mezcla = servicio ? "rounded-xl" : "mix-blend-multiply";
   return (
     <div className="min-w-0">
-      <div className={`grid aspect-square w-full place-items-center overflow-hidden rounded-[24px] border border-[var(--st-line)] sm:aspect-[5/4] ${fondo}`}>
+      <div className={`grid aspect-square w-full place-items-center overflow-hidden rounded-[22px] border border-[var(--st-line)] sm:aspect-[5/4] ${fondo}`}>
         {activa ? <img key={activa} src={urlFotoCatalogo(articulo.id, activa)} alt={articulo.nombre + ", foto " + (seleccion + 1)}
           fetchPriority="high" className={`size-full object-contain p-6 sm:p-10 ${mezcla}`} /> : <FotoVacia articulo={articulo} />}
       </div>
@@ -88,7 +89,7 @@ export function GaleriaProducto({ articulo }: { articulo: Articulo }) {
         {fotos.map((id, indice) => <li key={id}>
           <button type="button" aria-label={"Ver foto " + (indice + 1)} aria-pressed={indice === seleccion} onClick={() => setSeleccion(indice)}
             className={"size-16 cursor-pointer overflow-hidden rounded-xl border bg-[var(--st-stage)] p-1.5 transition sm:size-20 " +
-              (indice === seleccion ? "border-[var(--st-petrol)] ring-2 ring-[var(--st-petrol)]/25" : "border-[var(--st-line)] hover:border-[#b9c4c1]")}>
+              (indice === seleccion ? "border-[var(--st-brand)] ring-2 ring-[var(--st-brand)]/25" : "border-[var(--st-line)] hover:border-[#94a3b8]")}>
             <img src={urlFotoCatalogo(articulo.id, id)} alt="" className={`size-full object-contain ${mezcla}`} />
           </button>
         </li>)}
@@ -100,6 +101,7 @@ export function GaleriaProducto({ articulo }: { articulo: Articulo }) {
 function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | null; orden: number }) {
   const servicio = esServicio(a);
   const enlace = "/catalogo/" + a.id;
+  const tieneWhatsApp = Boolean(enlaceWhatsApp(numero, consultaDeArticulo(a)));
   const datos = servicio ? [] : datosClave(a);
   const resumen = servicio ? resumenServicio(a) : "";
   const periodo = servicio ? periodoServicio(a) : "";
@@ -111,25 +113,28 @@ function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | n
       </Link>
       <div className="flex flex-1 flex-col gap-3 px-5 pt-4 pb-5">
         <div className="flex min-h-6 flex-wrap items-center justify-between gap-2">
-          <span className="text-[13px] font-medium text-[var(--st-muted)]">{a.categoria}</span>
+          <span className="text-[12.5px] font-medium text-[var(--st-muted)]">{a.categoria}</span>
           {!servicio && <Disponibilidad stock={a.stock} />}
         </div>
-        <Link href={enlace} prefetch={false} className="rounded-md hover:text-[var(--st-petrol)]">
-          <h3 className="st-display line-clamp-2 text-[18px] leading-snug font-bold tracking-[-0.015em] break-words">{a.nombre}</h3>
+        <Link href={enlace} prefetch={false} className="rounded-md hover:text-[var(--st-brand)]">
+          <h3 className="st-display line-clamp-2 text-[17.5px] leading-snug font-bold tracking-[-0.015em] break-words">{a.nombre}</h3>
         </Link>
         {datos.length > 0 && <ul className="flex flex-wrap gap-1.5" aria-label="Datos clave">
-          {datos.map(d => <li key={d} className="rounded-md bg-[var(--st-stage)] px-2 py-1 text-[12.5px] font-medium text-[#33454c]">{d}</li>)}
+          {datos.map(d => <li key={d} className="rounded-md bg-[var(--st-stage)] px-2 py-1 text-[12px] font-medium text-[#334155]">{d}</li>)}
         </ul>}
-        {resumen && <p className="line-clamp-2 text-[14px] leading-relaxed text-[var(--st-muted)]">{resumen}</p>}
-        <p className="mt-auto flex items-baseline gap-1.5 pt-1">
-          <span className="st-precio text-[23px] font-extrabold">{importeTienda(a.precio)}</span>
-          {periodo && <span className="text-[13px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
-        </p>
+        {resumen && <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[var(--st-muted)]">{resumen}</p>}
+        <div className="mt-auto pt-2">
+          <p className="text-[11.5px] font-medium text-[var(--st-muted)]">Precio</p>
+          <p className="mt-0.5 flex items-baseline gap-1.5">
+            <span className="st-precio text-[24px] leading-none font-extrabold text-[var(--st-brand)]">{importeTienda(a.precio)}</span>
+            {periodo && <span className="text-[13px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
+          </p>
+        </div>
         {servicio
-          ? (enlaceWhatsApp(numero, consultaDeArticulo(a))
+          ? (tieneWhatsApp
             ? <ConsultarArticulo articulo={a} numero={numero} className="w-full" />
-            : <Link href={enlace} prefetch={false} className="st-btn st-btn-petrol w-full">Ver detalles</Link>)
-          : enlaceWhatsApp(numero, consultaDeArticulo(a))
+            : <Link href={enlace} prefetch={false} className="st-btn st-btn-brand w-full">Ver detalles</Link>)
+          : tieneWhatsApp
             ? <div className="grid grid-cols-[1fr_auto] gap-2">
               <Link href={enlace} prefetch={false} className="st-btn st-btn-ink">Ver detalles</Link>
               <ConsultarArticulo articulo={a} numero={numero} variante="compacto" />
@@ -148,69 +153,100 @@ const PESTANAS: { id: FiltroTipo; nombre: string }[] = [
 
 const deTipo = (a: Articulo, tipo: FiltroTipo) => tipo === "todos" || (tipo === "servicio") === esServicio(a);
 
-export function CatalogoPublico({ articulos, numero, tipoInicial = "todos" }: {
-  articulos: Articulo[]; numero: string | null; tipoInicial?: FiltroTipo;
+export function CatalogoPublico({ articulos, numero, tipoInicial = "todos", categoriaInicial = "" }: {
+  articulos: Articulo[]; numero: string | null; tipoInicial?: FiltroTipo; categoriaInicial?: string;
 }) {
   const [busqueda, buscar] = useState("");
-  const [categoria, seleccionar] = useState("");
+  const [categoria, seleccionar] = useState(categoriaInicial);
   const [tipo, cambiarTipo] = useState<FiltroTipo>(tipoInicial);
-  useEffect(() => { cambiarTipo(tipoInicial); seleccionar(""); }, [tipoInicial]);
+  const [orden, ordenar] = useState<OrdenCatalogo>("destacados");
+
+  useEffect(() => {
+    cambiarTipo(tipoInicial);
+    seleccionar(categoriaInicial);
+  }, [tipoInicial, categoriaInicial]);
 
   const delTipo = articulos.filter(a => deTipo(a, tipo));
   const categorias = [...new Set(delTipo.map(a => a.categoria))].sort((a, b) => a.localeCompare(b, "es"));
+  const categoriaActiva = categorias.includes(categoria) ? categoria : "";
   const palabras = normalizar(busqueda).trim().split(/\s+/);
-  const visibles = delTipo.filter(a => {
+  const filtrados = delTipo.filter(a => {
     const ficha = normalizar([a.sku, a.nombre, a.categoria, detalleArticulo(a)].join(" "));
-    return (!categoria || a.categoria === categoria) && palabras.every(palabra => ficha.includes(palabra));
+    return (!categoriaActiva || a.categoria === categoriaActiva) && palabras.every(palabra => ficha.includes(palabra));
   });
+  const visibles = orden === "menor"
+    ? [...filtrados].sort((a, b) => a.precio - b.precio)
+    : orden === "mayor"
+      ? [...filtrados].sort((a, b) => b.precio - a.precio)
+      : filtrados;
+
   const cuenta = (t: FiltroTipo) => articulos.filter(a => deTipo(a, t)).length;
   const indice = PESTANAS.findIndex(p => p.id === tipo);
   const elegirTipo = (t: FiltroTipo) => { cambiarTipo(t); seleccionar(""); };
-  const limpiar = () => { buscar(""); seleccionar(""); cambiarTipo("todos"); };
+  const limpiar = () => { buscar(""); seleccionar(""); cambiarTipo("todos"); ordenar("destacados"); };
 
   return (
-    <section id="catalogo" aria-labelledby="titulo-catalogo" className="mx-auto max-w-7xl scroll-mt-20 px-5 pt-14 pb-10 sm:px-8 sm:pt-20">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-5">
+    <section id="catalogo" aria-labelledby="titulo-catalogo" className="mx-auto max-w-7xl scroll-mt-24 px-5 py-14 sm:px-8 sm:py-18">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 id="titulo-catalogo" className="st-display text-[34px] leading-none font-extrabold tracking-[-0.04em] sm:text-[44px]">Catálogo</h2>
-          <p aria-live="polite" className="mt-2.5 text-[15px] text-[var(--st-muted)]">
-            {visibles.length} {visibles.length === 1 ? "artículo" : "artículos"}{categoria ? " en " + categoria : ""}
-          </p>
+          <p className="text-[13px] font-semibold text-[var(--st-brand)]">Disponible en tienda</p>
+          <h2 id="titulo-catalogo" className="st-display mt-1 text-[32px] leading-none font-extrabold tracking-[-0.035em] sm:text-[40px]">Catálogo</h2>
         </div>
-        {articulos.length > 0 && <label className="st-buscador flex min-h-12 w-full items-center gap-2.5 px-3.5 sm:w-80">
-          <Search aria-hidden className="size-[18px] shrink-0 text-[var(--st-muted)]" />
-          <input type="search" aria-label="Buscar artículos" placeholder="Buscar por nombre, marca o SKU" value={busqueda}
-            onChange={e => buscar(e.target.value)} className="min-h-11 min-w-0 flex-1 text-[15px] placeholder:text-[#8a979b]" />
-          {busqueda && <button type="button" onClick={() => buscar("")} aria-label="Borrar búsqueda"
-            className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-[var(--st-muted)] hover:bg-[var(--st-stage)] hover:text-[var(--st-ink)]">
-            <X aria-hidden className="size-4" />
-          </button>}
-        </label>}
+        <p aria-live="polite" className="text-[14.5px] font-medium text-[var(--st-muted)]">
+          {visibles.length} {visibles.length === 1 ? "artículo encontrado" : "artículos encontrados"}{categoriaActiva ? " en " + categoriaActiva : ""}
+        </p>
       </div>
 
-      {articulos.length > 0 && <div className="mt-7 flex flex-col gap-4">
-        <div role="tablist" aria-label="Tipo de artículo" className="st-pestanas w-full sm:w-auto sm:self-start">
-          <span aria-hidden className="st-pestanas-indicador" style={{ width: "calc((100% - 8px) / 3)", transform: `translateX(${indice * 100}%)` }} />
-          {PESTANAS.map(p => <button key={p.id} type="button" role="tab" aria-selected={tipo === p.id} aria-controls="lista-catalogo"
-            onClick={() => elegirTipo(p.id)} className="st-pestana">
-            {p.nombre} <span className="ml-1 text-[12.5px] font-medium opacity-70">{cuenta(p.id)}</span>
-          </button>)}
+      {articulos.length > 0 && (
+        <div className="st-panel-filtro mt-6 space-y-4 p-4 sm:p-5">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div role="tablist" aria-label="Tipo de artículo" className="st-pestanas w-full sm:w-auto sm:self-start">
+              <span aria-hidden className="st-pestanas-indicador" style={{ width: "calc((100% - 8px) / 3)", transform: `translateX(${indice * 100}%)` }} />
+              {PESTANAS.map(p => <button key={p.id} type="button" role="tab" aria-selected={tipo === p.id} aria-controls="lista-catalogo"
+                onClick={() => elegirTipo(p.id)} className="st-pestana">
+                {p.nombre} <span className="ml-1 text-[12px] font-medium opacity-70">{cuenta(p.id)}</span>
+              </button>)}
+            </div>
+
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center lg:flex-1 lg:justify-end">
+              <label className="st-buscador flex min-h-11 w-full items-center gap-2.5 px-3.5 sm:max-w-xs lg:max-w-sm">
+                <Search aria-hidden className="size-[17px] shrink-0 text-[var(--st-muted)]" />
+                <input type="search" aria-label="Buscar artículos" placeholder="Buscar por nombre, marca o SKU" value={busqueda}
+                  onChange={e => buscar(e.target.value)} className="min-h-10 min-w-0 flex-1 text-[14.5px] placeholder:text-[#8693a6]" />
+                {busqueda && <button type="button" onClick={() => buscar("")} aria-label="Borrar búsqueda"
+                  className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-[var(--st-muted)] hover:bg-[var(--st-stage)] hover:text-[var(--st-ink)]">
+                  <X aria-hidden className="size-4" />
+                </button>}
+              </label>
+
+              <label className="st-buscador inline-flex h-11 items-center gap-2 px-3 text-sm text-[var(--st-muted)]">
+                <ArrowUpDown aria-hidden className="size-4 shrink-0" />
+                <select aria-label="Ordenar catálogo" value={orden} onChange={e => ordenar(e.target.value as OrdenCatalogo)}
+                  className="h-full cursor-pointer bg-transparent pr-1 text-[14px] font-medium text-[var(--st-ink)] outline-none">
+                  <option value="destacados">Destacados</option>
+                  <option value="menor">Menor precio</option>
+                  <option value="mayor">Mayor precio</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          {categorias.length > 1 && <div className="st-scroll-oculto -mx-4 overflow-x-auto border-t border-[var(--st-line)] px-4 pt-3.5 sm:mx-0 sm:px-0">
+            <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap" aria-label="Categorías">
+              <li><button type="button" aria-pressed={!categoriaActiva} onClick={() => seleccionar("")} className="st-chip">Todas</button></li>
+              {categorias.map(c => <li key={c}>
+                <button type="button" aria-pressed={categoriaActiva === c} onClick={() => seleccionar(categoriaActiva === c ? "" : c)} className="st-chip">{c}</button>
+              </li>)}
+            </ul>
+          </div>}
         </div>
-        {categorias.length > 1 && <div className="st-chips-scroll -mx-5 overflow-x-auto px-5 sm:mx-0 sm:px-0">
-          <ul className="flex w-max gap-2 sm:w-auto sm:flex-wrap" aria-label="Categorías">
-            <li><button type="button" aria-pressed={!categoria} onClick={() => seleccionar("")} className="st-chip">Todas</button></li>
-            {categorias.map(c => <li key={c}>
-              <button type="button" aria-pressed={categoria === c} onClick={() => seleccionar(categoria === c ? "" : c)} className="st-chip">{c}</button>
-            </li>)}
-          </ul>
-        </div>}
-      </div>}
+      )}
 
       {visibles.length
-        ? <ul id="lista-catalogo" key={tipo + categoria} className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:gap-6">
+        ? <ul id="lista-catalogo" key={tipo + categoriaActiva + orden} className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:gap-6">
           {visibles.map((a, i) => <TarjetaArticulo key={a.id} a={a} numero={numero} orden={i} />)}
         </ul>
-        : <div id="lista-catalogo" className="mt-8 flex flex-col items-start gap-3 rounded-[20px] border border-dashed border-[#c9d2cf] bg-[var(--st-card)] px-6 py-10">
+        : <div id="lista-catalogo" className="mt-7 flex flex-col items-start gap-3 rounded-[20px] border border-dashed border-[#cbd5e1] bg-[var(--st-card)] px-6 py-10">
           <p className="st-display text-lg font-bold">{articulos.length ? "No hay artículos que coincidan" : "Todavía no hay artículos publicados"}</p>
           <p className="text-sm text-[var(--st-muted)]">
             {articulos.length ? "Prueba con otra palabra o quita los filtros." : "Escríbenos por WhatsApp y te contamos qué tenemos disponible."}
