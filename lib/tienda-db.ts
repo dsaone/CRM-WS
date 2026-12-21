@@ -7,6 +7,7 @@ interface FilaArticulo {
   id: string; sku: string; nombre: string; categoria: string; descripcion: string;
   precio: number; stock: number; foto_id: string | null; fotos_ids: string[]; valor_stock: number; visible: boolean;
   tipo_catalogo: NonNullable<Articulo["tipoCatalogo"]>; especificaciones: Record<string, string>; ficha_atencion: NonNullable<Articulo["fichaAtencion"]>;
+  descuento_porcentaje?: number; entrega_estimada?: string;
 }
 interface TotalesArticulo { vendidos: number; ingresos: number; costo_vendido: number; invertido: number }
 
@@ -15,6 +16,8 @@ const articulo = (f: FilaArticulo): Articulo => ({
   precio: Number(f.precio), stock: Number(f.stock), fotoId: f.foto_id,
   fotosIds: f.fotos_ids.length ? f.fotos_ids : f.foto_id ? [f.foto_id] : [],
   tipoCatalogo: f.tipo_catalogo, especificaciones: f.especificaciones,
+  descuentoPorcentaje: Number(f.descuento_porcentaje ?? 0),
+  entregaEstimada: f.entrega_estimada ?? "",
 });
 
 export async function catalogoTienda(paraAsistente = false): Promise<Articulo[]> {
@@ -93,6 +96,8 @@ interface FichaArticulo {
   tipoCatalogo?: Articulo["tipoCatalogo"];
   especificaciones?: Articulo["especificaciones"];
   fichaAtencion?: Articulo["fichaAtencion"];
+  descuentoPorcentaje?: number;
+  entregaEstimada?: string;
 }
 
 export class ErrorInventario extends Error {}
@@ -121,14 +126,17 @@ export async function guardarArticulo(a: FichaArticulo) {
       const principal = a.foto ? await insertarArchivo(c, a.foto, null) : null;
       fotos = principal ? [principal, ...anteriores.slice(1)] : anteriores.slice(1);
     }
+    const descuento = a.descuentoPorcentaje !== undefined ? a.descuentoPorcentaje : Number(actual?.descuento_porcentaje ?? 0);
+    const entrega = a.entregaEstimada !== undefined ? a.entregaEstimada : (actual?.entrega_estimada ?? "");
     const [f] = await c.filas<FilaArticulo>(
-      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids,tipo_catalogo,especificaciones,ficha_atencion)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12::jsonb) ON CONFLICT(id) DO UPDATE SET
+      `INSERT INTO articulos_crm (id,sku,nombre,categoria,descripcion,precio,foto_id,visible,fotos_ids,tipo_catalogo,especificaciones,ficha_atencion,descuento_porcentaje,entrega_estimada)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10,$11::jsonb,$12::jsonb,$13,$14) ON CONFLICT(id) DO UPDATE SET
          sku=excluded.sku,nombre=excluded.nombre,categoria=excluded.categoria,descripcion=excluded.descripcion,
          precio=excluded.precio,foto_id=excluded.foto_id,visible=excluded.visible,fotos_ids=excluded.fotos_ids,
-         tipo_catalogo=excluded.tipo_catalogo,especificaciones=excluded.especificaciones,ficha_atencion=excluded.ficha_atencion RETURNING *`,
+         tipo_catalogo=excluded.tipo_catalogo,especificaciones=excluded.especificaciones,ficha_atencion=excluded.ficha_atencion,
+         descuento_porcentaje=excluded.descuento_porcentaje,entrega_estimada=excluded.entrega_estimada RETURNING *`,
       [id,a.sku,a.nombre,a.categoria,a.descripcion,a.precio,fotos[0] ?? null,a.visible,JSON.stringify(fotos),tipo,JSON.stringify(a.especificaciones ?? actual?.especificaciones ?? {}),
-        JSON.stringify(tipo === "servicio" ? a.fichaAtencion ?? actual?.ficha_atencion ?? {} : {})],
+        JSON.stringify(tipo === "servicio" ? a.fichaAtencion ?? actual?.ficha_atencion ?? {} : {}), descuento, entrega],
     );
     return articulo(f);
   });

@@ -387,10 +387,18 @@
   color: #92400e;
   border: 1px solid #fde68a;
 }
-.storefront-theme .st-badge-flotante {
+.storefront-theme .st-badge-descuento {
+  background: var(--st-ok);
+  color: #fff;
+}
+.storefront-theme .st-badges-flotantes {
   position: absolute;
   left: 12px;
   top: 12px;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
 }
 .storefront-theme .st-punto {
   width: 7px;

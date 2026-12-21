@@ -13,6 +13,8 @@ const accion = z.discriminatedUnion("accion", [
     accion: z.literal("guardar"), id: id.optional(), sku: z.string().trim().min(1).max(48).regex(/^[^\r\n]+$/).transform(s => s.toUpperCase()),
     nombre: z.string().trim().min(1).max(100), categoria: z.string().trim().min(1).max(60),
     descripcion: z.string().trim().max(2000), visible: z.boolean(), precio,
+    descuentoPorcentaje: z.number().int().min(0).max(95).optional(),
+    entregaEstimada: z.string().trim().max(120).optional(),
     tipoCatalogo: z.enum(["producto", "servicio"]).optional(),
     especificaciones: z.record(z.string().max(40), z.string().trim().max(240)).optional(),
     fichaAtencion: z.object({

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { ArrowUpDown, Box, KeyRound, MessageCircle, Search, Sparkles, Wrench, X, ZoomIn } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 import { enlaceWhatsApp } from "@/lib/configuracion";
-import { consultaDeArticulo, detalleArticulo, disponibleArticulo, importeTienda, urlFotoCatalogo, type Articulo } from "@/lib/tienda";
+import { consultaDeArticulo, detalleArticulo, disponibleArticulo, importeTienda, precioReferenciaArticulo, urlFotoCatalogo, type Articulo } from "@/lib/tienda";
 
 const normalizar = (texto: string) => texto.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLocaleLowerCase("es");
 
@@ -135,6 +135,8 @@ function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | n
   const datos = servicio ? [] : datosClave(a);
   const resumen = servicio ? resumenServicio(a) : "";
   const periodo = servicio ? periodoServicio(a) : "";
+  const referencia = precioReferenciaArticulo(a.precio, a.descuentoPorcentaje);
+  const descuento = referencia ? a.descuentoPorcentaje : 0;
   const accionFlotante = tieneWhatsApp
     ? <ConsultarArticulo articulo={a} numero={numero} variante={servicio ? "servicio" : "producto"} className="w-full rounded-full shadow-[0_10px_24px_-10px_rgba(29,78,216,0.7)]" />
     : <Link href={enlace} prefetch={false} className="st-btn st-btn-brand w-full rounded-full shadow-[0_10px_24px_-10px_rgba(29,78,216,0.7)]">Ver detalles</Link>;
@@ -145,7 +147,12 @@ function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | n
         <Link href={enlace} prefetch={false} tabIndex={-1} aria-hidden className="flex size-full items-center justify-center">
           {a.fotoId ? <img src={urlFotoCatalogo(a.id, a.fotoId)} alt="" loading="lazy" /> : <FotoVacia articulo={a} />}
         </Link>
-        {servicio && <span className="st-badge st-badge-servicio st-badge-flotante">{etiquetaServicio(a)}</span>}
+        {(servicio || Boolean(descuento)) && (
+          <div className="st-badges-flotantes">
+            {Boolean(descuento) && <span className="st-badge st-badge-descuento">-{descuento}%</span>}
+            {servicio && <span className="st-badge st-badge-servicio">{etiquetaServicio(a)}</span>}
+          </div>
+        )}
         <div className="st-accion-hover">{accionFlotante}</div>
       </div>
       <div className="flex flex-1 flex-col gap-2.5 px-5 pt-4 pb-5">
@@ -162,10 +169,13 @@ function TarjetaArticulo({ a, numero, orden }: { a: Articulo; numero: string | n
         {resumen && <p className="line-clamp-2 text-[13.5px] leading-relaxed text-[var(--st-muted)]">{resumen}</p>}
         <div className="mt-auto pt-2">
           <p className="text-[11.5px] font-medium text-[var(--st-muted)]">Precio</p>
-          <p className="mt-0.5 flex items-baseline gap-1.5">
+          <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <span className="st-precio text-[24px] leading-none font-extrabold text-[var(--st-brand)]">{importeTienda(a.precio)}</span>
+            {referencia && <span className="st-precio text-[14.5px] font-medium text-[#7b8798] line-through">{importeTienda(referencia)}</span>}
             {periodo && <span className="text-[13px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
           </p>
+          {Boolean(descuento) && <p className="mt-1 text-[12.5px] font-medium text-[var(--st-brand)]">{descuento}% de descuento aplicado.</p>}
+          {a.entregaEstimada && <p className="mt-1 text-[12.5px] text-[var(--st-ok)]">Entrega estimada <strong className="font-semibold">{a.entregaEstimada}</strong></p>}
         </div>
         <div className="st-accion-movil pt-1">
           {servicio

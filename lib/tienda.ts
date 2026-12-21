@@ -26,6 +26,8 @@ export interface Articulo {
   tipoCatalogo?: TipoCatalogo;
   especificaciones?: Record<string, string>;
   fichaAtencion?: FichaAtencion;
+  descuentoPorcentaje?: number;
+  entregaEstimada?: string;
 }
 export interface ArticuloInventario extends Articulo {
   visible: boolean;
@@ -41,6 +43,13 @@ export interface Inventario {
 }
 export const importeTienda = (centavos: number) =>
   new Intl.NumberFormat("es-DO", { style: "currency", currency: "DOP", currencyDisplay: "symbol" }).format(centavos / 100);
+
+/** Calcula el precio de referencia tachado a partir del precio de venta y el descuento porcentual (1-95 %). */
+export function precioReferenciaArticulo(precio: number, descuentoPorcentaje?: number): number | null {
+  const d = Math.trunc(Number(descuentoPorcentaje ?? 0));
+  if (precio <= 0 || d <= 0 || d > 95) return null;
+  return Math.round(precio / (1 - d / 100));
+}
 
 export const MAX_FOTOS_ARTICULO = 6;
 export const MAX_BYTES_GALERIA = 4_500_000;

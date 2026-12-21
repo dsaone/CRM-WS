@@ -9,7 +9,7 @@ import { enlaceWhatsApp } from "@/lib/configuracion";
 import { configuracionParaPintar } from "@/lib/configuracion-servidor";
 import { camposDeCategoria } from "@/lib/ficha-catalogo";
 import { cifrasDeLaTienda } from "@/lib/numero-web";
-import { consultaDeTienda, importeTienda, type Articulo } from "@/lib/tienda";
+import { consultaDeTienda, importeTienda, precioReferenciaArticulo, type Articulo } from "@/lib/tienda";
 import { articuloVisible } from "@/lib/tienda-db";
 
 export const dynamic = "force-dynamic";
@@ -36,6 +36,8 @@ export default async function DetalleArticulo({ params }: Props) {
   const campos = camposDeCategoria(articulo.categoria);
   const ficha = Object.entries(campos).flatMap(([k, nombre]) => articulo.especificaciones?.[k] ? [{ nombre, valor: articulo.especificaciones[k] }] : []);
   const periodo = servicio ? articulo.especificaciones?.duracion?.trim() : "";
+  const referencia = precioReferenciaArticulo(articulo.precio, articulo.descuentoPorcentaje);
+  const descuento = referencia ? articulo.descuentoPorcentaje : 0;
   const garantias = servicio
     ? [{ Icono: Headset, texto: "Activación guiada y soporte por WhatsApp" }]
     : [{ Icono: ShieldCheck, texto: "Garantía y respaldo técnico" }, { Icono: Truck, texto: "Envíos y entrega coordinada" }];
@@ -67,10 +69,17 @@ export default async function DetalleArticulo({ params }: Props) {
 
             <div className="mt-6 rounded-2xl border border-[var(--st-line)] bg-[var(--st-card)] p-5">
               <p className="text-[12px] font-medium text-[var(--st-muted)]">Precio</p>
-              <p className="mt-1 flex items-baseline gap-2">
+              <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="st-precio text-[34px] leading-none font-extrabold text-[var(--st-brand)]">{importeTienda(articulo.precio)}</span>
+                {referencia && <span className="st-precio text-[20px] font-medium text-[#7b8798] line-through">{importeTienda(referencia)}</span>}
                 {periodo && <span className="text-[15px] font-medium text-[var(--st-muted)]">/ {periodo}</span>}
               </p>
+              {Boolean(descuento) && <p className="mt-2 text-[14.5px] font-medium text-[var(--st-brand)]">{descuento}% de descuento aplicado.</p>}
+              {articulo.entregaEstimada && (
+                <p className="mt-1.5 text-[14.5px] text-[var(--st-ok)]">
+                  Entrega estimada <strong className="font-semibold">{articulo.entregaEstimada}</strong>
+                </p>
+              )}
               <div className="mt-5">
                 <ConsultarArticulo articulo={articulo} numero={numero} className="st-btn-lg w-full sm:w-auto sm:px-6" />
               </div>

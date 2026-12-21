@@ -2,7 +2,7 @@
 
 import { Archive, Box, CircleDollarSign, ExternalLink, ImagePlus, PackagePlus, Pencil, Plus, Search, ShoppingBag } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { camposAtencionServicio, guiasProducto, importeTienda, MAX_FOTOS_ARTICULO, type ArticuloInventario, type Inventario } from "@/lib/tienda";
+import { camposAtencionServicio, guiasProducto, importeTienda, MAX_FOTOS_ARTICULO, precioReferenciaArticulo, type ArticuloInventario, type Inventario } from "@/lib/tienda";
 import { confirmar } from "./confirmaciones";
 import { camposDeCategoria, categoriasCatalogo, type TipoCatalogo } from "@/lib/ficha-catalogo";
 
@@ -82,6 +82,8 @@ export function VistaArticulos() {
   const [galeria, setGaleria] = useState<FotoPendiente[]>([]);
   const [tipo, setTipo] = useState<TipoCatalogo>("producto");
   const [categoria, setCategoria] = useState<string>("");
+  const [precioTexto, setPrecioTexto] = useState("");
+  const [descuentoTexto, setDescuentoTexto] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [fuentes, setFuentes] = useState<{ url: string; titulo: string }[]>([]);
   const [sugerencia, setSugerencia] = useState("");
@@ -97,6 +99,8 @@ export function VistaArticulos() {
     limpiarSugerencias();
     setTipo(e?.articulo?.tipoCatalogo ?? "producto");
     setCategoria(e?.tipo === "articulo" ? e.articulo?.categoria ?? "" : "");
+    setPrecioTexto(e?.tipo === "articulo" && e.articulo ? (e.articulo.precio / 100).toFixed(2) : "");
+    setDescuentoTexto(e?.tipo === "articulo" && e.articulo?.descuentoPorcentaje ? String(e.articulo.descuentoPorcentaje) : "");
     setGaleria(e?.tipo === "articulo" ? e.articulo?.fotosIds ?? [] : []);
     setEditor(e);
   }
@@ -163,11 +167,18 @@ export function VistaArticulos() {
         const fotosAnteriores = editor.articulo?.fotosIds ?? [];
         const cambio = galeria.length !== fotosAnteriores.length || galeria.some((foto, i) => foto !== fotosAnteriores[i]);
         const fotos = cambio ? await Promise.all(galeria.map(foto => typeof foto === "string" ? { id: foto } : fotoDe(foto))) : undefined;
+        const descuentoCrudo = String(form.get("descuentoPorcentaje") ?? "").trim();
+        const descuentoPorcentaje = descuentoCrudo ? Number(descuentoCrudo) : 0;
+        if (!Number.isInteger(descuentoPorcentaje) || descuentoPorcentaje < 0 || descuentoPorcentaje > 95) {
+          throw new Error("Escribe un porcentaje de descuento entero entre 0 y 95.");
+        }
         cuerpo = { accion: "guardar", id: editor.articulo?.id, sku: form.get("sku"), nombre: form.get("nombre"), categoria: form.get("categoria"),
           tipoCatalogo: tipo, especificaciones: especificaciones(form),
           ...(tipo === "servicio" ? { fichaAtencion: Object.fromEntries(Object.keys(camposAtencionServicio)
             .map(k => [k, form.get("atencion-" + k)])) } : {}),
-          descripcion: form.get("descripcion"), precio: importe(form, "precio"), visible: !!form.get("visible"),
+          descripcion: form.get("descripcion"), precio: importe(form, "precio"),
+          descuentoPorcentaje, entregaEstimada: String(form.get("entregaEstimada") ?? "").trim(),
+          visible: !!form.get("visible"),
           ...(fotos ? { galeria: fotos, fotosAnteriores } : {}) };
       } else {
         cuerpo = { accion: "movimiento", tipo: editor.tipo, id: editor.id, articuloId: editor.articulo.id,
@@ -184,6 +195,9 @@ export function VistaArticulos() {
 
   const t = datos?.totales;
   const a = editor?.articulo;
+  const precioPreview = /^\d{1,7}(?:[.,]\d{1,2})?$/.test(precioTexto.trim()) ? Math.round(Number(precioTexto.replace(",", ".")) * 100) : 0;
+  const descuentoPreview = /^\d{1,2}$/.test(descuentoTexto.trim()) ? Number(descuentoTexto) : 0;
+  const referenciaPreview = precioReferenciaArticulo(precioPreview, descuentoPreview);
   const visibles = datos?.articulos.filter(p => (p.sku + " " + p.nombre + " " + p.categoria).toLocaleLowerCase("es").includes(filtro.trim().toLocaleLowerCase("es"))) ?? [];
   return (
     <div className="space-y-5">
@@ -231,7 +245,24 @@ export function VistaArticulos() {
               {categoria && !categoriasCatalogo[tipo].some(c => c === categoria) && <option value={categoria}>{categoria}</option>}
               {categoriasCatalogo[tipo].map(c => <option key={c}>{c}</option>)}
             </select></Campo>
-            <Campo nombre="Precio de venta (RD$)"><input name="precio" className={CAMPO} required inputMode="decimal" defaultValue={a ? (a.precio / 100).toFixed(2) : ""} /></Campo>
+            <Campo nombre="Precio de venta (RD$)"><input name="precio" className={CAMPO} required inputMode="decimal" value={precioTexto} onChange={e => setPrecioTexto(e.target.value)} /></Campo>
+            <div>
+              <Campo nombre="Descuento de referencia (%)">
+                <input name="descuentoPorcentaje" type="number" min={0} max={95} step={1} inputMode="numeric" placeholder="Ej. 10 (opcional)"
+                  className={CAMPO} value={descuentoTexto} onChange={e => setDescuentoTexto(e.target.value)} />
+              </Campo>
+              {referenciaPreview && (
+                <p className="mt-1 text-xs text-secundario">
+                  Se mostrará tachado <span className="line-through">{importeTienda(referenciaPreview)}</span> · {descuentoPreview}% de descuento aplicado.
+                </p>
+              )}
+            </div>
+            <div className="sm:col-span-2">
+              <Campo nombre="Fecha aproximada de entrega">
+                <input name="entregaEstimada" className={CAMPO} maxLength={120} defaultValue={a?.entregaEstimada ?? ""}
+                  placeholder="Ej. Jue, 24 de Dic - Lun, 28 de Dic. (opcional)" />
+              </Campo>
+            </div>
             {Object.entries(camposDeCategoria(categoria)).map(([k, label]) => <Campo key={categoria + k} nombre={label}>
               <input name={"ficha-" + k} className={CAMPO} maxLength={240}
                 list={k === "estado" || k === "color" ? "opciones-articulo-" + k : undefined}
@@ -346,7 +377,11 @@ export function VistaArticulos() {
             <div className="min-w-0">
               <p className="text-xs text-secundario">{p.categoria} · {p.sku}</p>
               <h3 className="break-words text-sm font-semibold">{p.nombre}</h3>
-              <span className="text-sm">{importeTienda(p.precio)}</span>
+              <div className="flex flex-wrap items-baseline gap-2">
+                <span className="text-sm font-medium">{importeTienda(p.precio)}</span>
+                {!!p.descuentoPorcentaje && <span className="text-xs font-medium text-ok-texto">-{p.descuentoPorcentaje}%</span>}
+              </div>
+              {p.entregaEstimada && <p className="mt-0.5 text-xs text-secundario">Entrega: {p.entregaEstimada}</p>}
             </div>
           </div>
           <p className="mt-3 text-xs text-secundario">{p.tipoCatalogo === "servicio" ? "Servicio" : `${p.stock} en stock · ${p.vendidos} vendidos`}{p.visible ? "" : " · Oculto"}</p>

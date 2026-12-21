@@ -175,6 +175,8 @@ const ESQUEMA = [
   "ALTER TABLE articulos_crm ADD COLUMN IF NOT EXISTS ficha_atencion jsonb NOT NULL DEFAULT '{}'",
   "ALTER TABLE articulos_crm ADD COLUMN IF NOT EXISTS tipo_catalogo text NOT NULL DEFAULT 'producto'",
   "ALTER TABLE articulos_crm ADD COLUMN IF NOT EXISTS especificaciones jsonb NOT NULL DEFAULT '{}'",
+  "ALTER TABLE articulos_crm ADD COLUMN IF NOT EXISTS descuento_porcentaje integer NOT NULL DEFAULT 0",
+  "ALTER TABLE articulos_crm ADD COLUMN IF NOT EXISTS entrega_estimada text NOT NULL DEFAULT ''",
   "ALTER TABLE mensajes ADD COLUMN IF NOT EXISTS plantilla_nombre text",
   "CREATE INDEX IF NOT EXISTS mensajes_por_id ON mensajes (id)",
   "ALTER TABLE ajustes ADD COLUMN IF NOT EXISTS configuracion jsonb NOT NULL DEFAULT '{}'",
