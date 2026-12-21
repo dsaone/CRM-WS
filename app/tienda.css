@@ -1,0 +1,341 @@
+/* Tienda pública (/ y /catalogo/[id]). Todo vive bajo .storefront-theme para no tocar el panel. */
+@layer components {
+.storefront-theme {
+  --st-ink: #0f1f26;
+  --st-petrol: #0b4f57;
+  --st-petrol-deep: #082f35;
+  --st-petrol-soft: #e3efef;
+  --st-mango: #f2a93b;
+  --st-mango-soft: #fdf1dd;
+  --st-paper: #f4f6f5;
+  --st-card: #ffffff;
+  --st-stage: #edf0ef;
+  --st-line: #dde3e1;
+  --st-muted: #55656b;
+  --st-ok: #1e7a4c;
+  --st-warn: #9a5b0b;
+  --st-ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  background: var(--st-paper);
+  color: var(--st-ink);
+  font-family: var(--st-fuente-texto), "Helvetica Neue", Arial, sans-serif;
+  font-feature-settings: "cv11", "ss01";
+}
+
+.storefront-theme .st-display {
+  font-family: var(--st-fuente-titulo), var(--st-fuente-texto), sans-serif;
+}
+
+.storefront-theme .st-precio {
+  font-family: var(--st-fuente-titulo), var(--st-fuente-texto), sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.storefront-theme :focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--st-petrol) 55%, transparent);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+/* Cabecera fija con un velo translúcido. */
+.storefront-theme .st-header {
+  background: color-mix(in srgb, var(--st-card) 82%, transparent);
+  -webkit-backdrop-filter: saturate(1.4) blur(14px);
+  backdrop-filter: saturate(1.4) blur(14px);
+  border-bottom: 1px solid color-mix(in srgb, var(--st-line) 80%, transparent);
+}
+
+.storefront-theme .st-enlace {
+  position: relative;
+  color: var(--st-muted);
+  transition: color 160ms var(--st-ease);
+}
+.storefront-theme .st-enlace:hover {
+  color: var(--st-ink);
+}
+
+/* Botones. */
+.storefront-theme .st-btn {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 12px;
+  padding: 0 1.1rem;
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 180ms var(--st-ease), color 180ms var(--st-ease), border-color 180ms var(--st-ease),
+    transform 180ms var(--st-ease), box-shadow 180ms var(--st-ease);
+}
+.storefront-theme .st-btn:active {
+  transform: translateY(1px);
+}
+.storefront-theme .st-btn-sm {
+  min-height: 40px;
+  padding: 0 0.9rem;
+  font-size: 14px;
+}
+.storefront-theme .st-btn-lg {
+  min-height: 48px;
+  padding: 0 1.35rem;
+  font-size: 15px;
+}
+.storefront-theme .st-btn-ink {
+  background: var(--st-ink);
+  color: #fff;
+}
+.storefront-theme .st-btn-ink:hover {
+  background: #1d343e;
+}
+.storefront-theme .st-btn-petrol {
+  background: var(--st-petrol);
+  color: #fff;
+}
+.storefront-theme .st-btn-petrol:hover {
+  background: #0d6670;
+  box-shadow: 0 6px 18px -8px rgba(11, 79, 87, 0.55);
+}
+.storefront-theme .st-btn-linea {
+  background: var(--st-card);
+  color: var(--st-ink);
+  border: 1px solid var(--st-line);
+}
+.storefront-theme .st-btn-linea:hover {
+  border-color: #b9c4c1;
+  background: #fafbfb;
+}
+.storefront-theme .st-btn-claro {
+  background: #fff;
+  color: var(--st-petrol-deep);
+}
+.storefront-theme .st-btn-claro:hover {
+  background: var(--st-mango-soft);
+}
+.storefront-theme .st-btn-vidrio {
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.04);
+}
+.storefront-theme .st-btn-vidrio:hover {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+/* Banner de entrada: petróleo con un foco de luz detrás de la foto. */
+.storefront-theme .st-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 28px;
+  background:
+    radial-gradient(60% 80% at 78% 45%, rgba(46, 160, 160, 0.42), transparent 70%),
+    radial-gradient(40% 50% at 12% 110%, rgba(242, 169, 59, 0.16), transparent 70%),
+    linear-gradient(160deg, #0b4f57 0%, #082f35 55%, #061f24 100%);
+  color: #fff;
+}
+.storefront-theme .st-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: linear-gradient(rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(70% 70% at 70% 40%, #000 20%, transparent 75%);
+}
+.storefront-theme .st-hero-foto {
+  border-radius: 20px;
+  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.1);
+}
+.storefront-theme .st-destacado {
+  background: rgba(255, 255, 255, 0.96);
+  color: var(--st-ink);
+  border-radius: 18px;
+  box-shadow: 0 24px 50px -20px rgba(3, 20, 24, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.6);
+  transition: transform 220ms var(--st-ease);
+}
+.storefront-theme .st-destacado:hover {
+  transform: translateY(-3px);
+}
+
+/* Pestañas segmentadas. */
+.storefront-theme .st-pestanas {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--st-card);
+  border: 1px solid var(--st-line);
+}
+.storefront-theme .st-pestanas-indicador {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  border-radius: 10px;
+  background: var(--st-ink);
+  transition: transform 260ms var(--st-ease);
+}
+.storefront-theme .st-pestana {
+  position: relative;
+  z-index: 1;
+  min-height: 38px;
+  padding: 0 1rem;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--st-muted);
+  cursor: pointer;
+  transition: color 200ms var(--st-ease);
+  white-space: nowrap;
+}
+.storefront-theme .st-pestana[aria-selected="true"] {
+  color: #fff;
+}
+.storefront-theme .st-pestana:not([aria-selected="true"]):hover {
+  color: var(--st-ink);
+}
+
+.storefront-theme .st-chip {
+  min-height: 36px;
+  padding: 0 0.85rem;
+  border-radius: 999px;
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--st-muted);
+  cursor: pointer;
+  transition: all 160ms var(--st-ease);
+}
+.storefront-theme .st-chip:hover {
+  color: var(--st-ink);
+  border-color: #b9c4c1;
+}
+.storefront-theme .st-chip[aria-pressed="true"] {
+  background: var(--st-petrol-soft);
+  border-color: color-mix(in srgb, var(--st-petrol) 35%, transparent);
+  color: var(--st-petrol);
+}
+.storefront-theme .st-chips-scroll {
+  scrollbar-width: none;
+}
+.storefront-theme .st-chips-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.storefront-theme .st-buscador {
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  border-radius: 14px;
+  transition: border-color 160ms var(--st-ease), box-shadow 160ms var(--st-ease);
+}
+.storefront-theme .st-buscador:focus-within {
+  border-color: var(--st-petrol);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--st-petrol) 18%, transparent);
+}
+.storefront-theme .st-buscador input {
+  outline: none;
+  background: transparent;
+}
+.storefront-theme .st-buscador input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* Tarjetas. */
+.storefront-theme .st-tarjeta {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--st-line);
+  background: var(--st-card);
+  transition: transform 220ms var(--st-ease), box-shadow 220ms var(--st-ease), border-color 220ms var(--st-ease);
+  animation: st-entrar 260ms var(--st-ease) backwards;
+}
+.storefront-theme .st-tarjeta:hover {
+  transform: translateY(-2px);
+  border-color: #c9d2cf;
+  box-shadow: 0 22px 40px -28px rgba(15, 31, 38, 0.35);
+}
+.storefront-theme .st-escenario {
+  position: relative;
+  display: block;
+  aspect-ratio: 4 / 3;
+  margin: 8px 8px 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--st-stage);
+}
+.storefront-theme .st-tarjeta[data-tipo="servicio"] .st-escenario {
+  background: linear-gradient(150deg, #e3efef 0%, #d3e6e6 100%);
+}
+.storefront-theme .st-escenario img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  padding: 1.25rem;
+  transition: transform 400ms var(--st-ease);
+}
+.storefront-theme .st-tarjeta[data-tipo="producto"] .st-escenario img {
+  mix-blend-mode: multiply;
+}
+.storefront-theme .st-tarjeta[data-tipo="servicio"] .st-escenario img {
+  padding: 0.75rem;
+  border-radius: 12px;
+}
+.storefront-theme .st-tarjeta:hover .st-escenario img {
+  transform: scale(1.035);
+}
+
+.storefront-theme .st-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 24px;
+  padding: 0 0.6rem;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.storefront-theme .st-badge-servicio {
+  background: var(--st-mango);
+  color: var(--st-ink);
+}
+.storefront-theme .st-badge-flotante {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+}
+.storefront-theme .st-punto {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+}
+}
+
+@keyframes st-entrar {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .storefront-theme *,
+  .storefront-theme *::before,
+  .storefront-theme *::after {
+    animation: none !important;
+    transition-duration: 1ms !important;
+  }
+}
